@@ -1,26 +1,18 @@
-# XUpdater
+# X Updater
 
-O X Updater é um aplicativo homebrew para Nintendo Switch que facilita o download, a instalação e o gerenciamento de atualizações e conteúdos diretamente pelo console, sem a necessidade de remover o cartão microSD.
+Aplicativo homebrew para Nintendo Switch para obter pacotes IndicaX, preparar firmware para o Daybreak e baixar traduções e modificações do catálogo próprio.
 
-Funcionalidades
+## Versão atual
 
-Atualização do Atmosphère: baixa e instala diferentes versões do pacote IndicaX, preservando configurações e arquivos importantes.
+A versão estável mais recente é **1.4.4**. O canal de atualizações consulta as releases deste repositório.
 
-Download de firmware: permite baixar versões do firmware do Nintendo Switch, preparando os arquivos para instalação pelo Daybreak.
+Na atualização do Atmosphère, os arquivos críticos são preparados com sufixo `.aio` e aplicados pelo payload auxiliar antes do boot do sistema. O X Updater detecta o modelo do console: usa a reinicialização RCM nos modelos Erista e prepara a cadeia de payload para os modelos Mariko. A troca mantém uma cópia temporária do arquivo anterior e interrompe a sequência se não puder aplicar os arquivos com segurança.
 
-Mods e traduções: disponibiliza o download de modificações e traduções por meio de catálogos do GitHub.
+O pacote IndicaX e o X Updater estão sob GPL-2.0-only a partir das versões 1.0.13 e 1.4.4. O código-fonte correspondente e os avisos das dependências acompanham a release do X Updater.
 
-Atualização automática: verifica novas versões do próprio X Updater e permite atualizá-lo diretamente pelo aplicativo.
+## Releases
 
-Instalação offline: oferece suporte à instalação de pacotes locais, sem conexão com a internet.
-
-Segurança e recuperação: verifica a integridade dos downloads com SHA-256, realiza backups e oferece mecanismos de recuperação em caso de atualizações interrompidas.
-
-Repositórios personalizáveis: permite configurar fontes alternativas para os catálogos de downloads.
-
-Simples, prático e seguro
-
-Gerencie atualizações, firmwares, mods e traduções em uma única interface, utilizando apenas os controles do Nintendo Switch.
-
-
-Versão publicada: **X Updater 1.4.3**. O catálogo remoto de traduções e modificações é atualizado em catalogo.json.
+- `x-updater.nro`: atualização pelo aplicativo ou carregamento manual.
+- `X-Updater-1.4.4.zip`: instalação inicial no microSD.
+- `X-Updater-1.4.4-source.zip`: código-fonte correspondente e licenças.
+- O pacote completo IndicaX é publicado em [hadrianrab/IndicaX](https://github.com/hadrianrab/IndicaX/releases).
