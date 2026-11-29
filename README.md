@@ -21,3 +21,6 @@ Repositórios personalizáveis: permite configurar fontes alternativas para os c
 Simples, prático e seguro
 
 Gerencie atualizações, firmwares, mods e traduções em uma única interface, utilizando apenas os controles do Nintendo Switch.
+
+
+Versão publicada: **X Updater 1.4.2**. O catálogo remoto de traduções e modificações é atualizado em catalogo.json.
