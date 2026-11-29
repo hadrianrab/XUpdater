@@ -1,0 +1,73 @@
+# X Updater 1.4.9
+
+Extraia o ZIP na raiz do microSD. Abra **X Updater** pelo Homebrew Menu. O caminho padrão é `switch/x-updater/x-updater.nro`.
+
+Ao abrir, o aplicativo procura uma release pública e estável mais nova no repositório **hadrianrab/XUpdater**. Quando encontra um NRO compatível, mostra a versão instalada e a disponível. Pressione **A** para baixar e instalar o novo aplicativo ou **B** para continuar. Após atualizar, pressione **A** para abrir diretamente a versão nova. A versão anterior fica em `switch/x-updater/x-updater.nro.bak`. Para restaurá-la pelo computador, mova o NRO mais novo para outro local e renomeie a cópia de segurança para `x-updater.nro`.
+
+## Canais
+
+Na tela inicial, navegue pelas categorias com o direcional ou o analógico esquerdo e abra a opção selecionada com **A**. Use **B** para voltar e **+** para sair.
+
+| Canal | Fonte padrão | Resultado |
+| --- | --- | --- |
+| Baixar Atmosphere (IndicaX) | [hadrianrab/IndicaX](https://github.com/hadrianrab/IndicaX/releases) | Lista as versões publicadas do pacote IndicaX. Depois do download, use **A** na tela de revisão para instalar. |
+| Baixar firmware | [THZoria/NX_Firmware](https://github.com/THZoria/NX_Firmware/releases) | Antes do download, consulta o Atmosphère ativo e bloqueia firmwares acima do limite de suporte declarado por ele. Prepara os arquivos em `/firmware/<versão>`; depois do download, pressione **A** para abrir o Daybreak já apontado para a pasta. |
+| Modificações | Catálogo X Updater | Mostra autor, versão e página do projeto. Salva os ZIPs e IPS verificados em `switch/x-updater/downloads/modificacoes/`. |
+| Traduções | Catálogo X Updater | Mostra autor, versão e página do projeto. Salva os ZIPs e 7z verificados em `switch/x-updater/downloads/traducoes/`. |
+| Atualizar X Updater | hadrianrab/XUpdater | Consulta manualmente a mesma fonte usada na verificação ao abrir. |
+
+Em **Modificações** ou **Traduções**, pressione **A** para ver o autor, as instruções e a fonte. Quando houver download direto, pressione **A** novamente para baixar o arquivo. O aplicativo confere o SHA-256 e salva o patch para instalação manual. Nos demais itens, a página indicada reúne o download e as instruções. As traduções aparecem em uma única lista; modificações podem ter páginas.
+
+A instalação do pacote IndicaX preserva configurações locais, o estado de inicialização dos sysmodules existentes e os diretórios `Nintendo` e `emuMMC`. Os arquivos críticos do Atmosphère são preparados com sufixo `.aio`; o app reinicia por um payload auxiliar que aplica esses arquivos antes do próximo boot. Em modelos Mariko, o app prepara a cadeia de payload e reinicia pelo método correspondente. Se a reinicialização não puder começar, o app limpa os temporários e permite tentar novamente. Não desligue o console nem remova o microSD durante essa etapa.
+
+Antes de baixar e preparar um firmware, o app consulta o limite de compatibilidade informado pelo Atmosphère em execução. Se o firmware selecionado exceder esse limite, o download é bloqueado e o app orienta atualizar o pacote IndicaX/Atmosphère. O Daybreak ainda apresenta os próprios avisos antes da instalação.
+
+As fontes padrão são `hadrianrab/IndicaX` para os pacotes e `THZoria/NX_Firmware` para firmware. Se um `repos.ini` antigo apontar para uma fonte sem releases compatíveis, o app tenta automaticamente a fonte padrão na primeira página. Para configurar outros repositórios, copie `repos.exemplo.ini` para `repos.ini` em `switch/x-updater/` e preencha `proprietario/repositorio`. A autoatualização permanece vinculada a **hadrianrab/XUpdater**.
+
+## Editar o catálogo próprio
+
+Selecione um jogo com **A** e pressione **A** novamente para abrir a confirmação. A confirmação mostra o jogo e o requisito declarado para o arquivo, quando a fonte identifica uma versão compatível. A versão do patch e a versão do jogo são campos distintos. Em itens sem evidência de compatibilidade aparece **Não confirmada**.
+
+Itens com download no catálogo remoto podem usar arquivos compartilhados no Google Drive. O aplicativo verifica tamanho e SHA-256 antes de concluir o download.
+
+O catálogo acompanha o aplicativo e pode ser consultado sem conexão. Para substituir a lista no console, salve o JSON editado em `switch/x-updater/catalogo.json`. Para atualizar pela internet, publique `catalogo.json` na raiz da branch `main` de um repositório público e configure `catalogo=proprietario/repositorio` em `repos.ini`. O app tenta o catálogo remoto do XUpdater por padrão. Se necessário, usa o arquivo do microSD ou o catálogo incorporado. As chaves `modificacoes` e `traducoes` continuam aceitando um repositório de releases separado por categoria.
+
+Cada item tem `title`, `author`, `version`, `source` e um campo opcional `note`. Para habilitar o download, inclua `download` com `file`, `url`, tamanho em bytes e `sha256`. Use anexos da release do autor, IPS no GitHub ou uma URL individual do Drive no formato `https://drive.usercontent.google.com/download?id=ID&export=download&confirm=t`. O catálogo não carrega imagens.
+
+## Publicar releases
+
+| Repositório | Publicação esperada |
+| --- | --- |
+| hadrianrab/XUpdater | Uma release pública estável com tag `v1.4.0` ou equivalente numérico e o binário anexo **`x-updater.nro`**. Anexe também o ZIP de instalação para quem vai instalar pela primeira vez. A versão dentro do NRO deve bater com a tag. |
+| hadrianrab/IndicaX | Uma release pública para cada versão com o pacote completo anexo, por exemplo **`IndicaX-1.0.2.zip`**, contendo `indicax.txt` na raiz. |
+| Catálogo de firmware alternativo | Uma release pública por versão, com tag numérica, por exemplo `23.5.0`, e um ZIP com os arquivos `.nca` do firmware. |
+| Catálogos alternativos por categoria | Releases públicas usando as tags `modificacoes` e `traducoes`, com anexos `mod-nome.zip` e `traducao-nome.zip`, respectivamente. |
+
+Anexe os binários à seção **Assets** da release. O GitHub fornece o digest SHA-256 dos anexos pela API. Um item fica disponível no app assim que a release pública e o digest aparecem na consulta.
+
+## Atualização e recuperação
+
+O aplicativo reutiliza arquivos baixados anteriormente quando o tamanho e o SHA-256 conferem. Ao atualizar o pacote, compara os arquivos do ZIP com os já presentes no cartão e ignora os idênticos. Para recuperação, o app mantém o registro transacional em `switch/x-updater/transaction/` e oferece restauração quando detecta uma atualização interrompida.
+
+O app prepara os arquivos antes de modificar a instalação e oferece restauração quando detecta uma atualização interrompida. Se o Homebrew Menu não abrir após uma interrupção, os arquivos anteriores ficam em `switch/x-updater/transaction/backup/`, organizados conforme a raiz do cartão. Para preparar firmwares, reserve espaço para o ZIP temporário e os arquivos extraídos.
+
+## Código-fonte
+
+Instale `switch-dev`, `switch-curl` e `switch-zlib` da devkitPro, depois rode `make`. Altere `source/version.h` antes de compilar uma nova versão do NRO. O emblema do IndicaX está em `icon.jpg`.
+
+Após editar o `catalogo.json` do projeto, execute `tools/embed-catalog.ps1` antes de compilar para atualizar a cópia incorporada.
+
+A tipografia da interface é [Inter](https://github.com/rsms/inter), distribuída sob a SIL Open Font License 1.1. O arquivo de licença acompanha o ZIP. Para regenerar o atlas em Windows, execute `tools/make-ui-assets.ps1 -FontPath InterVariable.ttf` com a fonte Inter original.
+
+Os canais consultam a [API de releases do GitHub](https://docs.github.com/en/rest/releases).
+
+Bibliotecas incluídas no código-fonte
+
+- [miniz 3.0.2](https://github.com/richgel999/miniz/tree/3.0.2)
+- [SHA-256 de crypto-algorithms](https://github.com/B-Con/crypto-algorithms)
+- [cJSON 1.7.19](https://github.com/DaveGamble/cJSON/tree/v1.7.19)
+- [libcurl para Switch](https://github.com/devkitPro/pacman-packages/tree/master/switch/curl) e [licença do zlib](https://zlib.net/zlib_license.html)
+
+## Progresso detalhado
+
+Durante downloads, o aplicativo mostra quantidade baixada e restante, total, porcentagem, velocidade média e estimativa de tempo. A instalação do IndicaX exibe a verificação SHA-256, a extração por arquivo e a aplicação transacional. Firmware, traduções e modificações também mostram a fase atual e o arquivo em processamento. A instalação agrupa a sincronização do microSD para evitar a espera de uma gravação forçada após cada arquivo.

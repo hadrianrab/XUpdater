@@ -1,0 +1,40 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include "download.h"
+
+typedef void (*OperationProgress)(const char *phase, const char *item,
+                                  uint64_t step, uint64_t total);
+
+#define XU_PATH 512
+
+typedef struct {
+    char root[XU_PATH];
+    char data[XU_PATH];
+    char package[XU_PATH];
+    char hash_file[XU_PATH];
+    char expected_hash[65];
+    char error[160];
+    char installed[32];
+    char version[32];
+    uint64_t bytes;
+    unsigned files;
+    unsigned unchanged;
+    unsigned preserved;
+} Update;
+
+bool update_open(Update *update, const char *root);
+bool update_pending(const Update *update);
+bool update_inspect(Update *update, OperationProgress progress);
+bool download_package(Update *update, DownloadProgress progress);
+bool update_install(Update *update, OperationProgress progress);
+bool update_recover(Update *update, OperationProgress progress);
+bool update_cancel_preboot(Update *update);
+bool update_sha256_matches(const char *path, const char *expected, uint64_t limit,
+                           OperationProgress progress);
+bool update_free_space(uint64_t *bytes);
+bool update_prepare_firmware(Update *update, const char *archive, const char *version,
+                             char result[XU_PATH], OperationProgress progress);
+bool update_firmware_cached(Update *update, const char *version, char result[XU_PATH]);

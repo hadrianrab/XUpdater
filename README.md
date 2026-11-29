@@ -1,22 +1,21 @@
 # X Updater
 
-Aplicativo homebrew para Nintendo Switch para obter pacotes IndicaX, preparar firmware para o Daybreak e baixar traduções e modificações do catálogo próprio.
+Homebrew para Nintendo Switch que consulta releases do Atmosphère e firmware e instala traduções e modificações no microSD.
 
-## Versão atual
+## Versão
 
-A versão estável mais recente é **1.4.6**. O canal de atualizações consulta as releases deste repositório.
+A release estável atual é **1.4.9**. O aplicativo procura novas versões neste repositório e oferece baixar e instalar o NRO atualizado.
 
-Na atualização do Atmosphère, os arquivos críticos são preparados com sufixo `.aio` e aplicados pelo payload auxiliar antes do boot do sistema. O X Updater detecta o modelo do console: usa a reinicialização RCM nos modelos Erista e prepara a cadeia de payload para os modelos Mariko. A troca mantém uma cópia temporária do arquivo anterior e interrompe a sequência se não puder aplicar os arquivos com segurança.
+O catálogo inclui requisitos de versão do jogo quando essa informação é confirmada pela fonte ou pelos arquivos da tradução/modificação. Antes de instalar um ZIP, o aplicativo prepara os arquivos e os coloca nos diretórios `atmosphere/contents/<Title ID>` ou `atmosphere/exefs_patches`. Também instala patches IPS e IPS32.
 
-Antes de baixar um firmware, o app consulta a versão do Atmosphère em execução e o limite de HOS compatível que o próprio Atmosphère declara. Se o firmware selecionado exceder esse limite, o download é bloqueado. O Daybreak ainda exibe seus avisos durante a instalação.
+O atualizador de Atmosphère prepara os arquivos críticos com sufixo `.aio` para a aplicação pelo payload auxiliar antes do boot. Antes de baixar um firmware, o aplicativo verifica o limite de HOS declarado pela versão do Atmosphère em execução.
 
-Antes de baixar um firmware, o app consulta a versão do Atmosphère ativo e o limite HOS declarado por ele. Se o firmware selecionado ultrapassar esse limite ou o app não conseguir lê-lo, o download é bloqueado. O Daybreak ainda exibe os próprios avisos antes da instalação.
+## Arquivos da release 1.4.9
 
-O pacote IndicaX e o X Updater estão sob GPL-2.0-only a partir das versões 1.0.13 e 1.4.6. O código-fonte correspondente e os avisos das dependências acompanham a release do X Updater.
+- `x-updater.nro`: NRO para atualizar pelo aplicativo ou instalar manualmente.
+- `X-Updater-1.4.9.zip`: instalação inicial no microSD.
+- `X-Updater-1.4.9-source.zip`: fontes e licenças correspondentes.
 
-## Releases
+O pacote completo IndicaX é publicado em [hadrianrab/IndicaX](https://github.com/hadrianrab/IndicaX/releases).
 
-- `x-updater.nro`: atualização pelo aplicativo ou carregamento manual.
-- `X-Updater-1.4.6.zip`: instalação inicial no microSD.
-- `X-Updater-1.4.6-source.zip`: código-fonte correspondente e licenças.
-- O pacote completo IndicaX é publicado em [hadrianrab/IndicaX](https://github.com/hadrianrab/IndicaX/releases).
+O projeto está sob GPL-2.0-only. Consulte `LICENSE` e os avisos das dependências incluídas.
