@@ -300,8 +300,12 @@ static void frame(Surface s, const UiView *v)
     right_text(s, 1234, 59, 520, SMALL, muted, "X Updater " XU_VERSION);
     int x = 42;
     switch (v->screen) {
+        case UI_STATUS:
+            hint(s, &x, "A", "Abrir menu", true);
+            break;
         case UI_HOME:
             hint(s, &x, "A", "Abrir", true);
+            hint(s, &x, "Y", "Status", false);
             hint(s, &x, "↑ ↓", "Navegar", false);
             break;
         case UI_FILES:
@@ -383,6 +387,41 @@ static void dashboard(Surface s, unsigned active)
     const char *caption = active == CAT_INDICAX || active == CAT_APP ? "Conteúdo" : "Destino";
     text(s, 422, 513, 765, SMALL, muted, caption);
     text(s, 422, 544, 765, LABEL, white, sec->destination);
+}
+
+static void status_card(Surface s, int x, int y, const char *label,
+                        const char *value, const char *description)
+{
+    box(s, x, y, 574, 184, border, panel);
+    fill(s, x + 24, y + 24, 38, 3, amber);
+    text(s, x + 24, y + 44, 520, SMALL, muted, label);
+    text(s, x + 24, y + 76, 520, LABEL, white, value);
+    text(s, x + 24, y + 132, 520, SMALL, muted, description);
+}
+
+static void system_status(Surface s, const UiView *v)
+{
+    const UiSystemStatus *state = v->system_status;
+    char package_firmware[64], atmosphere_detail[80];
+    snprintf(package_firmware, sizeof(package_firmware), "Firmware base: %s",
+             state ? state->package_firmware : "—");
+    snprintf(atmosphere_detail, sizeof(atmosphere_detail), "Atmosphère: %s",
+             state ? state->atmosphere : "—");
+    text(s, 43, 126, 1120, SUBTITLE, white, "Status do console");
+    text(s, 44, 165, 1120, SMALL, muted,
+         "Versões detectadas neste início; a compatibilidade final é verificada antes de preparar o firmware.");
+    status_card(s, 42, 205, "PACOTE INDICAX INSTALADO",
+                v->update && *v->update->installed ? v->update->installed : "Não identificado",
+                package_firmware);
+    status_card(s, 642, 205, "FIRMWARE ATUAL",
+                state && *state->firmware ? state->firmware : "Não detectado",
+                state ? state->mode : "Estado do sistema indisponível");
+    status_card(s, 42, 414, "LIMITE DECLARADO PELO ATMOSPHÈRE",
+                state && *state->firmware_limit ? state->firmware_limit : "Não informado",
+                atmosphere_detail);
+    status_card(s, 642, 414, "ESPAÇO LIVRE NO MICROSD",
+                state && *state->free_space ? state->free_space : "Não disponível",
+                "Usado para downloads, backups e instalação de atualizações");
 }
 
 static void files(Surface s, const UiView *v)
@@ -578,7 +617,9 @@ void ui_render(uint32_t *pixels, unsigned stride, const UiView *view)
 {
     Surface s = { pixels, stride };
     frame(s, view);
-    if (view->screen == UI_HOME)
+    if (view->screen == UI_STATUS)
+        system_status(s, view);
+    else if (view->screen == UI_HOME)
         dashboard(s, view->channel);
     else if (view->screen == UI_FILES)
         files(s, view);

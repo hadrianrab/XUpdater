@@ -567,6 +567,24 @@ static bool read_archive(Update *u, mz_zip_archive *zip, Entry **entries, Operat
     }
     if (!version_found || !firmware_found || !bootloader_found)
         return fail(u, "Selecione um ZIP completo do IndicaX.");
+    unsigned incoming[5], installed[5];
+    if (parse_package_version(u->version, incoming) &&
+        parse_installed_package_version(u->installed, installed) &&
+        compare_package_versions(incoming, installed) == 0) {
+        /* Reinstalling the same release is an explicit repair operation. */
+        for (unsigned i = 0; i < u->files; ++i) {
+            if (!((*entries)[i].index & ENTRY_UNCHANGED))
+                continue;
+            mz_zip_archive_file_stat info;
+            if (!mz_zip_reader_file_stat(zip, ENTRY_INDEX(&(*entries)[i]), &info))
+                return fail(u, "Nao foi possivel revisar o arquivo para reinstalacao.");
+            if (info.m_uncomp_size > MAX_BYTES - u->bytes)
+                return fail(u, "Pacote descompactado maior que 1 GiB.");
+            (*entries)[i].index &= ~ENTRY_UNCHANGED;
+            u->bytes += info.m_uncomp_size;
+        }
+        u->unchanged = 0;
+    }
     qsort(*entries, u->files, sizeof(**entries), order);
     for (unsigned i = 1; i < u->files; ++i) {
         if (!same_path((*entries)[i-1].path, (*entries)[i].path))
@@ -753,6 +771,67 @@ static bool stage_files(Update *u, mz_zip_archive *zip, const Entry *entries,
     return true;
 }
 
+static bool clear_old_package_downloads(Update *u)
+{
+    char directory[XU_PATH];
+    if (!join(directory, u->data, "downloads/indicax"))
+        return false;
+    struct stat info;
+    if (stat(directory, &info) != 0)
+        return errno == ENOENT;
+    if (!S_ISDIR(info.st_mode))
+        return false;
+    DIR *dir = opendir(directory);
+    if (!dir)
+        return false;
+    bool ok = true;
+    for (struct dirent *item; ok && (item = readdir(dir));) {
+        if (!strcmp(item->d_name, ".") || !strcmp(item->d_name, ".."))
+            continue;
+        char path[XU_PATH];
+        if (!join(path, directory, item->d_name)) {
+            ok = false;
+            break;
+        }
+        if (strcmp(path, u->package) && !clear_tree(path))
+            ok = false;
+    }
+    closedir(dir);
+    commit_sd();
+    return ok;
+}
+
+#ifdef __SWITCH__
+static bool install_has_space(Update *u, const Entry *entries)
+{
+    uint64_t free_bytes = 0, backup_bytes = 0;
+    if (!update_free_space(&free_bytes))
+        return fail(u, "Nao foi possivel consultar o espaco livre no microSD.");
+    for (unsigned i = 0; i < u->files; ++i) {
+        if ((entries[i].index & ENTRY_UNCHANGED) || !entries[i].had_file ||
+            deferred_atmosphere(entries[i].path))
+            continue;
+        char dest[XU_PATH], stage[XU_PATH], backup[XU_PATH];
+        struct stat info;
+        if (!transaction_paths(u, &entries[i], dest, stage, backup) ||
+            stat(dest, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0)
+            return fail(u, "Nao foi possivel medir o backup necessario.");
+        if ((uint64_t)info.st_size > MAX_BYTES - backup_bytes)
+            return fail(u, "O backup dos arquivos excede o limite seguro.");
+        backup_bytes += (uint64_t)info.st_size;
+    }
+    uint64_t required = u->bytes + backup_bytes + 16U * 1024U * 1024U;
+    if (required < u->bytes || free_bytes < required) {
+        snprintf(u->error, sizeof(u->error),
+                 "Espaco insuficiente para instalar e manter a recuperacao: ~%llu MiB necessarios, %llu MiB livres.",
+                 (unsigned long long)((required + 1048575) / 1048576),
+                 (unsigned long long)(free_bytes / 1048576));
+        return false;
+    }
+    return true;
+}
+#endif
+
 static bool apply_files(Update *u, const Entry *entries,
                         OperationProgress progress)
 {
@@ -804,7 +883,18 @@ bool update_install(Update *u, OperationProgress progress)
         return fail(u, "Nao foi possivel preparar a transacao no SD.");
     mz_zip_archive zip = {0};
     Entry *entries = NULL;
-    bool ok = read_archive(u, &zip, &entries, progress) && stage_files(u, &zip, entries, progress);
+    bool ok = read_archive(u, &zip, &entries, progress);
+    if (ok) {
+        if (progress)
+            progress("Limpando downloads antigos", "pacotes IndicaX", 0, 0);
+        ok = clear_old_package_downloads(u);
+    }
+#ifdef __SWITCH__
+    if (ok)
+        ok = install_has_space(u, entries);
+#endif
+    if (ok)
+        ok = stage_files(u, &zip, entries, progress);
     mz_zip_reader_end(&zip);
     if (ok) {
         FILE *file = fopen(journal, "wb");

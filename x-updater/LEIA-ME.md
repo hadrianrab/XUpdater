@@ -1,8 +1,12 @@
-# X Updater 1.4.11
+# X Updater 1.4.12
 
 Extraia o ZIP na raiz do microSD. Abra **X Updater** pelo Homebrew Menu. O caminho padrão é `switch/x-updater/x-updater.nro`.
 
 Ao abrir, o aplicativo procura uma release pública e estável mais nova no repositório **hadrianrab/XUpdater**. Quando encontra um NRO compatível, mostra a versão instalada e a disponível. Pressione **A** para baixar e instalar o novo aplicativo ou **B** para continuar. Após atualizar, pressione **A** para abrir diretamente a versão nova. A versão anterior fica em `switch/x-updater/x-updater.nro.bak`. Para restaurá-la pelo computador, mova o NRO mais novo para outro local e renomeie a cópia de segurança para `x-updater.nro`.
+
+## Status do console
+
+A primeira tela mostra a versão do pacote IndicaX instalado, o firmware atual, a versão ativa do Atmosphère, o limite de firmware declarado pelo Atmosphère e o espaço livre no microSD. Pressione **A** para abrir as categorias. No menu, pressione **Y** para voltar ao status.
 
 ## Canais
 
@@ -18,7 +22,7 @@ Na tela inicial, navegue pelas categorias com o direcional ou o analógico esque
 
 Em **Modificações** ou **Traduções**, pressione **A** para ver o autor, as instruções e a fonte. Quando houver download direto, pressione **A** novamente para baixar o arquivo. O aplicativo confere o SHA-256 e salva o patch para instalação manual. Nos demais itens, a página indicada reúne o download e as instruções. As traduções aparecem em uma única lista; modificações podem ter páginas.
 
-Após uma instalação concluída, os ZIPs antigos baixados do pacote IndicaX são removidos automaticamente. Depois de confirmar e concluir uma atualização de firmware pelo Daybreak, os pacotes de firmware já aplicados e seus downloads antigos são limpos na próxima abertura do X Updater. Uma interrupção preserva os arquivos necessários para recuperação.
+Ao reinstalar a mesma versão, todos os arquivos gerenciados do pacote são substituídos para reparar falhas; configurações pessoais e dados preservados permanecem intactos. Atualizações para uma versão mais nova continuam gravando apenas os arquivos diferentes. Após a instalação concluída, os ZIPs baixados do pacote IndicaX são removidos automaticamente. Depois de confirmar e concluir uma atualização de firmware pelo Daybreak, os pacotes de firmware já aplicados e seus downloads antigos são limpos na próxima abertura do X Updater. Uma interrupção preserva os arquivos necessários para recuperação.
 
 A instalação do pacote IndicaX preserva configurações locais, o estado de inicialização dos sysmodules existentes e os diretórios `Nintendo` e `emuMMC`. Os arquivos críticos do Atmosphère são preparados com sufixo `.aio`; o app reinicia por um payload auxiliar que aplica esses arquivos antes do próximo boot. Em modelos Mariko, o app prepara a cadeia de payload e reinicia pelo método correspondente. Se a reinicialização não puder começar, o app limpa os temporários e permite tentar novamente. Não desligue o console nem remova o microSD durante essa etapa.
 

@@ -7,7 +7,9 @@
 static Framebuffer display;
 static Update update;
 static Catalog catalog;
-static UiView view = { .update = &update, .catalog = &catalog };
+static UiSystemStatus system_status;
+static UiView view = { .update = &update, .catalog = &catalog,
+                       .system_status = &system_status };
 static UiScreen back_to;
 static u64 last_progress_frame;
 static u64 last_operation_tick;
@@ -107,6 +109,55 @@ static void message(const char *title, const char *detail, UiScreen target)
     show(UI_MESSAGE, title, detail);
 }
 
+static void refresh_system_status(void)
+{
+    memset(&system_status, 0, sizeof(system_status));
+    u32 hos = hosversionGet();
+    if (hos)
+        snprintf(system_status.firmware, sizeof(system_status.firmware), "%u.%u.%u",
+                 HOSVER_MAJOR(hos), HOSVER_MINOR(hos), HOSVER_MICRO(hos));
+    else
+        snprintf(system_status.firmware, sizeof(system_status.firmware), "Não detectado");
+
+    unsigned package_major, package_minor, package_micro, package_revision, package_build;
+    if (sscanf(update.installed, "%u.%u.%u.%u-%u", &package_major, &package_minor,
+               &package_micro, &package_revision, &package_build) == 5 && package_major == 1)
+        snprintf(system_status.package_firmware, sizeof(system_status.package_firmware),
+                 "%u.%u.%u", package_minor, package_micro, package_revision);
+    else
+        snprintf(system_status.package_firmware, sizeof(system_status.package_firmware), "Não identificado");
+
+    snprintf(system_status.atmosphere, sizeof(system_status.atmosphere), "Não detectado");
+    snprintf(system_status.firmware_limit, sizeof(system_status.firmware_limit), "Não informado");
+    if (R_SUCCEEDED(splInitialize())) {
+        u64 ams = 0, supported = 0;
+        Result ams_rc = splGetConfig((SplConfigItem)65000, &ams);
+        Result support_rc = splGetConfig((SplConfigItem)65011, &supported);
+        splExit();
+        if (R_SUCCEEDED(ams_rc))
+            snprintf(system_status.atmosphere, sizeof(system_status.atmosphere), "%u.%u.%u",
+                     (unsigned)((ams >> 56) & 0xFF), (unsigned)((ams >> 48) & 0xFF),
+                     (unsigned)((ams >> 40) & 0xFF));
+        if (R_SUCCEEDED(support_rc) && supported)
+            snprintf(system_status.firmware_limit, sizeof(system_status.firmware_limit), "%u.%u.%u",
+                     (unsigned)((supported >> 24) & 0xFF), (unsigned)((supported >> 16) & 0xFF),
+                     (unsigned)((supported >> 8) & 0xFF));
+    }
+    snprintf(system_status.mode, sizeof(system_status.mode), "%s",
+             hosversionIsAtmosphere() ? "Atmosphère ativo" : "Sistema original");
+    uint64_t free_bytes = 0;
+    if (update_free_space(&free_bytes))
+        snprintf(system_status.free_space, sizeof(system_status.free_space), "%llu MiB",
+                 (unsigned long long)(free_bytes / (1024U * 1024U)));
+    else
+        snprintf(system_status.free_space, sizeof(system_status.free_space), "Não disponível");
+}
+
+static void menu(void)
+{
+    show(UI_HOME, NULL, NULL);
+}
+
 static void home(void)
 {
     if (!update_open(&update, "sdmc:")) {
@@ -116,7 +167,8 @@ static void home(void)
              "Restaure os arquivos anteriores antes de instalar outro pacote.");
     } else {
         update_cleanup_completed_firmware(&update);
-        show(UI_HOME, NULL, NULL);
+        refresh_system_status();
+        show(UI_STATUS, NULL, NULL);
     }
 }
 
@@ -207,20 +259,27 @@ static void go_back(void)
         ((view.screen == UI_MESSAGE || view.screen == UI_REVIEW) && back_to == UI_FILES))
         files();
     else if (view.screen != UI_RECOVERY && view.screen != UI_BUSY)
-        home();
+        menu();
 }
 
 static void handle_input(u64 keys)
 {
-    if ((keys & HidNpadButton_B) && view.screen != UI_HOME) {
+    if ((keys & HidNpadButton_B) && view.screen != UI_HOME && view.screen != UI_STATUS) {
         go_back();
         return;
     }
     const u64 up = HidNpadButton_Up | HidNpadButton_StickLUp;
     const u64 down = HidNpadButton_Down | HidNpadButton_StickLDown;
     switch (view.screen) {
+        case UI_STATUS:
+            if (keys & HidNpadButton_A)
+                menu();
+            break;
         case UI_HOME:
-            if ((keys & up) && view.channel > CAT_INDICAX) {
+            if (keys & HidNpadButton_Y) {
+                refresh_system_status();
+                show(UI_STATUS, NULL, NULL);
+            } else if ((keys & up) && view.channel > CAT_INDICAX) {
                 --view.channel;
                 draw();
             } else if ((keys & down) && view.channel < CAT_APP) {
@@ -367,12 +426,9 @@ int main(void)
     }
 
     home();
-    if (view.screen == UI_HOME) {
-        show(UI_BUSY, "Buscando atualizações", "Consultando a versão mais recente do X Updater.");
+    if (view.screen == UI_STATUS) {
         if (catalog_load(&update, &catalog, CAT_APP, 1) && catalog.count)
             app_prompt();
-        else
-            show(UI_HOME, NULL, NULL);
     }
     while (!exit_after_handoff && appletMainLoop()) {
         padUpdate(&pad);
