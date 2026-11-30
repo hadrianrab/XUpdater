@@ -1,4 +1,4 @@
-# X Updater 1.4.12
+# X Updater 1.4.13
 
 Extraia o ZIP na raiz do microSD. Abra **X Updater** pelo Homebrew Menu. O caminho padrão é `switch/x-updater/x-updater.nro`.
 

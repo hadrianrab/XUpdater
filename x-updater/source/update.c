@@ -771,6 +771,12 @@ static bool stage_files(Update *u, mz_zip_archive *zip, const Entry *entries,
     return true;
 }
 
+static bool is_parent_path(const char *directory, const char *file)
+{
+    size_t length = strlen(directory);
+    return !strncmp(directory, file, length) && file[length] == '/';
+}
+
 static bool clear_old_package_downloads(Update *u)
 {
     char directory[XU_PATH];
@@ -793,7 +799,7 @@ static bool clear_old_package_downloads(Update *u)
             ok = false;
             break;
         }
-        if (strcmp(path, u->package) && !clear_tree(path))
+        if (strcmp(path, u->package) && !is_parent_path(path, u->package) && !clear_tree(path))
             ok = false;
     }
     closedir(dir);
