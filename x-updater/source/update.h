@@ -35,6 +35,8 @@ bool update_cancel_preboot(Update *update);
 bool update_sha256_matches(const char *path, const char *expected, uint64_t limit,
                            OperationProgress progress);
 bool update_free_space(uint64_t *bytes);
+bool update_copy_file(const char *source, const char *destination,
+                      OperationProgress progress, const char *item);
 bool update_move_file(const char *source, const char *destination,
                       OperationProgress progress, const char *item);
 bool update_prepare_firmware(Update *update, const char *archive, const char *version,

@@ -162,6 +162,8 @@ static void home(void)
 {
     if (!update_open(&update, "sdmc:")) {
         message("Não foi possível abrir o microSD", update.error, UI_HOME);
+    } else if (!catalog_finish_app_restart(&update)) {
+        message("Nova versão ativa pelo arquivo de recuperação", update.error, UI_STATUS);
     } else if (update_pending(&update)) {
         show(UI_RECOVERY, "Atualização interrompida",
              "Restaure os arquivos anteriores antes de instalar outro pacote.");
@@ -356,8 +358,19 @@ static void handle_input(u64 keys)
             break;
         case UI_APP_RESTART:
             if (keys & HidNpadButton_A) {
-                const char *path = "/switch/x-updater/x-updater.nro";
-                envSetNextLoad(path, path);
+                const char *path = "/switch/x-updater/x-updater-update.nro";
+                if (!catalog_prepare_app_restart(&update)) {
+                    message("Não foi possível preparar a atualização", update.error, UI_HOME);
+                    break;
+                }
+                Result result = envSetNextLoad(path, path);
+                if (R_FAILED(result)) {
+                    catalog_cancel_app_restart(&update);
+                    snprintf(update.error, sizeof update.error,
+                             "Não foi possível abrir a nova versão. O X Updater atual foi preservado.");
+                    message("Atualização não iniciada", update.error, UI_HOME);
+                    break;
+                }
                 romfsExit();
                 exit_after_handoff = true;
             }

@@ -42,3 +42,6 @@ bool catalog_load(Update *u, Catalog *list, Channel channel, unsigned page);
 bool catalog_download(Update *u, Channel channel, const Asset *asset, char result[XU_PATH],
                       DownloadProgress download_progress,
                       OperationProgress prepare_progress);
+bool catalog_prepare_app_restart(Update *u);
+void catalog_cancel_app_restart(Update *u);
+bool catalog_finish_app_restart(Update *u);

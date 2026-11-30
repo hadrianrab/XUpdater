@@ -256,6 +256,21 @@ bool update_move_file(const char *source, const char *destination,
     return true;
 }
 
+bool update_copy_file(const char *source, const char *destination,
+                      OperationProgress progress, const char *item)
+{
+    struct stat source_info, destination_info;
+    if (stat(source, &source_info) != 0 || !S_ISREG(source_info.st_mode) ||
+        source_info.st_size < 0)
+        return false;
+    if (remove(destination) != 0 && errno != ENOENT)
+        return false;
+    if (!copy_file(source, destination, progress, item))
+        return false;
+    return stat(destination, &destination_info) == 0 && S_ISREG(destination_info.st_mode) &&
+           destination_info.st_size == source_info.st_size;
+}
+
 bool update_free_space(uint64_t *bytes)
 {
 #ifdef __SWITCH__

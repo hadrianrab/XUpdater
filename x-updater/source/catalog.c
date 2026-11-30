@@ -26,6 +26,9 @@
 #define FIRMWARE_RELEASES 2U
 #define INDICAX_RELEASES 1U
 #define INDICAX_API_PAGE_SIZE 20U
+#define APP_STAGE "x-updater-update.nro"
+#define APP_STAGE_META "x-updater-update.meta"
+#define APP_RESTART_MARKER "x-updater-update.pending"
 
 static const unsigned char built_in_catalog[] = {
 #include "catalog_data.inc"
@@ -613,7 +616,7 @@ static unsigned read32(const unsigned char *p)
 
 static bool valid_app(const char *path, const Asset *asset)
 {
-    if (!newer(asset->release) || asset->size < 0x4000)
+    if (asset->size < 0x4000)
         return false;
     FILE *file = fopen(path, "rb");
     if (!file)
@@ -640,32 +643,162 @@ static bool valid_app(const char *path, const Asset *asset)
     return ok;
 }
 
+static bool app_path(char out[XU_PATH], const Update *u, const char *name)
+{
+    size_t base = strlen(u->data), leaf = strlen(name);
+    if (base + 1 + leaf >= XU_PATH) return false;
+    memcpy(out, u->data, base);
+    out[base] = '/';
+    memcpy(out + base + 1, name, leaf + 1);
+    return true;
+}
+
 static bool install_app(Update *u, const char *temporary, const Asset *asset)
 {
-    if (!valid_app(temporary, asset))
+    if (!newer(asset->release) || !valid_app(temporary, asset))
         return fail(u, "O NRO da release nao corresponde ao X Updater e a versao anunciada.");
-    char live[XU_PATH], backup[XU_PATH];
-    snprintf(live, sizeof(live), "%s/x-updater.nro", u->data);
-    snprintf(backup, sizeof(backup), "%s/x-updater.nro.bak", u->data);
-    struct stat statbuf;
-    int live_status = stat(live, &statbuf);
-    bool had_app = live_status == 0;
-    if (!had_app && errno != ENOENT)
-        return fail(u, "Nao foi possivel verificar o NRO atual (erro %d).", errno);
-    if (had_app) {
-        if (!S_ISREG(statbuf.st_mode))
-            return fail(u, "O caminho do X Updater atual nao e um arquivo NRO regular.");
-        if (remove(backup) && errno != ENOENT)
-            return fail(u, "Nao foi possivel remover o backup NRO antigo (erro %d).", errno);
-        if (!update_move_file(live, backup, NULL, "x-updater.nro"))
-            return fail(u, "Nao foi possivel guardar o NRO anterior por renomeacao nem copia (erro %d).", errno);
+    char staged[XU_PATH], metadata[XU_PATH], pending[XU_PATH];
+    if (!app_path(staged, u, APP_STAGE) || !app_path(metadata, u, APP_STAGE_META) ||
+        !app_path(pending, u, APP_RESTART_MARKER))
+        return fail(u, "Caminho da atualizacao do X Updater muito longo.");
+    if ((remove(staged) && errno != ENOENT) ||
+        (remove(metadata) && errno != ENOENT) ||
+        (remove(pending) && errno != ENOENT))
+        return fail(u, "Nao foi possivel limpar uma atualizacao temporaria antiga.");
+    if (!update_move_file(temporary, staged, NULL, APP_STAGE))
+        return fail(u, "Nao foi possivel preparar o novo NRO sem tocar na versao em uso (erro %d).", errno);
+    if (!update_sha256_matches(staged, asset->sha256, asset->size, NULL)) {
+        remove(staged);
+        return fail(u, "A copia temporaria do novo NRO nao passou na verificacao SHA-256.");
     }
-    if (rename(temporary, live)) {
+    FILE *meta = fopen(metadata, "wb");
+    bool saved = meta && fprintf(meta, "%s\n%s\n", asset->release, asset->sha256) > 0;
+    if (meta && fclose(meta)) saved = false;
+    if (!saved) {
+        remove(staged);
+        remove(metadata);
+        return fail(u, "Nao foi possivel guardar a versao validada do novo NRO.");
+    }
+#ifdef __SWITCH__
+    fsdevCommitDevice("sdmc");
+#endif
+    return true;
+}
+
+static bool staged_app_asset(Update *u, Asset *asset, char staged[XU_PATH], bool current_build)
+{
+    char metadata[XU_PATH];
+    if (!app_path(staged, u, APP_STAGE) || !app_path(metadata, u, APP_STAGE_META))
+        return fail(u, "Caminho da atualizacao temporaria muito longo.");
+    FILE *meta = fopen(metadata, "rb");
+    if (!meta)
+        return fail(u, "A nova versao temporaria do X Updater nao foi encontrada.");
+    char release[sizeof asset->release], digest[sizeof asset->sha256];
+    bool read = fgets(release, sizeof release, meta) && fgets(digest, sizeof digest, meta);
+    fclose(meta);
+    if (!read)
+        return fail(u, "O registro da atualizacao temporaria esta incompleto.");
+    release[strcspn(release, "\r\n")] = 0;
+    digest[strcspn(digest, "\r\n")] = 0;
+    if ((current_build ? strcmp(release, XU_VERSION) != 0 : !newer(release)) ||
+        !valid_digest(digest))
+        return fail(u, "A versao temporaria nao corresponde a uma release valida.");
+    struct stat info;
+    if (stat(staged, &info) || !S_ISREG(info.st_mode) || info.st_size < 0 ||
+        (uint64_t)info.st_size > APP_LIMIT)
+        return fail(u, "O NRO temporario esta ausente ou tem tamanho invalido.");
+    memset(asset, 0, sizeof *asset);
+    strcpy(asset->release, release);
+    strcpy(asset->sha256, digest);
+    asset->size = (unsigned)info.st_size;
+    if (!valid_app(staged, asset) || !update_sha256_matches(staged, digest, asset->size, NULL))
+        return fail(u, "A nova versao temporaria falhou na verificacao do NRO ou SHA-256.");
+    return true;
+}
+
+bool catalog_prepare_app_restart(Update *u)
+{
+    u->error[0] = 0;
+    Asset asset;
+    char staged[XU_PATH], pending[XU_PATH];
+    if (!staged_app_asset(u, &asset, staged, false) ||
+        !app_path(pending, u, APP_RESTART_MARKER))
+        return false;
+    FILE *marker = fopen(pending, "wb");
+    bool ok = marker && fprintf(marker, "%s\n", asset.release) > 0;
+    if (marker && fclose(marker)) ok = false;
+    if (!ok) {
+        remove(pending);
+        return fail(u, "Nao foi possivel registrar a troca segura do X Updater.");
+    }
+#ifdef __SWITCH__
+    fsdevCommitDevice("sdmc");
+#endif
+    return true;
+}
+
+void catalog_cancel_app_restart(Update *u)
+{
+    char pending[XU_PATH];
+    if (app_path(pending, u, APP_RESTART_MARKER))
+        remove(pending);
+}
+
+bool catalog_finish_app_restart(Update *u)
+{
+    char pending[XU_PATH], staged[XU_PATH], backup[XU_PATH], live[XU_PATH];
+    if (!app_path(pending, u, APP_RESTART_MARKER) || !app_path(staged, u, APP_STAGE) ||
+        !app_path(backup, u, "x-updater.nro.bak") || !app_path(live, u, "x-updater.nro"))
+        return fail(u, "Caminho da instalacao do X Updater muito longo.");
+    FILE *marker = fopen(pending, "rb");
+    if (!marker) {
+        remove(staged);
+        char metadata[XU_PATH];
+        if (app_path(metadata, u, APP_STAGE_META)) remove(metadata);
+        return true;
+    }
+    char target[sizeof(((Asset *)0)->release)];
+    bool read = fgets(target, sizeof target, marker) != NULL;
+    fclose(marker);
+    if (!read) {
+        remove(pending);
+        return fail(u, "O registro da troca do X Updater esta incompleto.");
+    }
+    target[strcspn(target, "\r\n")] = 0;
+    if (strcmp(target, XU_VERSION)) {
+        remove(pending);
+        return true;
+    }
+    u->error[0] = 0;
+    Asset asset;
+    char checked_stage[XU_PATH];
+    if (!staged_app_asset(u, &asset, checked_stage, true)) return false;
+    struct stat old;
+    int old_status = stat(live, &old);
+    bool had_old = old_status == 0;
+    if (!had_old && errno != ENOENT)
+        return fail(u, "Nao foi possivel verificar o NRO anterior (erro %d).", errno);
+    if (had_old) {
+        if (!S_ISREG(old.st_mode) || !update_copy_file(live, backup, NULL, "x-updater.nro"))
+            return fail(u, "O X Updater novo esta ativo, mas nao foi possivel validar a copia de seguranca do anterior (erro %d).", errno);
+    }
+    if (!update_copy_file(staged, live, NULL, "x-updater.nro-update")) {
         int install_error = errno;
-        if (had_app && !update_move_file(backup, live, NULL, "x-updater.nro.bak"))
-            return fail(u, "Falha ao instalar e restaurar o NRO (erro %d). Preserve o backup.", errno);
-        return fail(u, "Falha ao trocar o NRO novo (erro %d). A versao anterior foi preservada.", install_error);
+        if (had_old && !update_copy_file(backup, live, NULL, "x-updater.nro.bak"))
+            return fail(u, "A copia da nova versao falhou (erro %d) e a restauracao tambem falhou (erro %d); o backup foi preservado.", install_error, errno);
+        return fail(u, "A versao nova continua ativa pelo arquivo temporario; o NRO principal anterior foi preservado (erro %d).", install_error);
     }
+    if (!update_sha256_matches(live, asset.sha256, asset.size, NULL)) {
+        if (had_old && !update_copy_file(backup, live, NULL, "x-updater.nro.bak"))
+            return fail(u, "O NRO copiado nao passou no SHA-256 e a restauracao falhou (erro %d); o backup foi preservado.", errno);
+        if (!had_old) remove(live);
+        return fail(u, "O NRO copiado nao passou no SHA-256; a versao anterior foi restaurada.");
+    }
+    remove(pending);
+    char metadata[XU_PATH];
+    if (app_path(metadata, u, APP_STAGE_META))
+        remove(metadata);
+    remove(staged);
 #ifdef __SWITCH__
     fsdevCommitDevice("sdmc");
 #endif
