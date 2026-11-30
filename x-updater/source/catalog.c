@@ -5,6 +5,7 @@
 #include "version.h"
 #include <ctype.h>
 #include <errno.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -44,9 +45,12 @@ const char *catalog_title(Channel channel)
     return titles[channel];
 }
 
-static bool fail(Update *u, const char *message)
+static bool fail(Update *u, const char *format, ...)
 {
-    snprintf(u->error, sizeof(u->error), "%s", message);
+    va_list args;
+    va_start(args, format);
+    vsnprintf(u->error, sizeof(u->error), format, args);
+    va_end(args);
     return false;
 }
 
@@ -643,15 +647,23 @@ static bool install_app(Update *u, const char *temporary, const Asset *asset)
     snprintf(live, sizeof(live), "%s/x-updater.nro", u->data);
     snprintf(backup, sizeof(backup), "%s/x-updater.nro.bak", u->data);
     struct stat statbuf;
-    bool had_app = stat(live, &statbuf) == 0;
+    int live_status = stat(live, &statbuf);
+    bool had_app = live_status == 0;
+    if (!had_app && errno != ENOENT)
+        return fail(u, "Nao foi possivel verificar o NRO atual (erro %d).", errno);
     if (had_app) {
-        if ((remove(backup) && errno != ENOENT) || rename(live, backup))
-            return fail(u, "Nao foi possivel guardar o NRO anterior.");
+        if (!S_ISREG(statbuf.st_mode))
+            return fail(u, "O caminho do X Updater atual nao e um arquivo NRO regular.");
+        if (remove(backup) && errno != ENOENT)
+            return fail(u, "Nao foi possivel remover o backup NRO antigo (erro %d).", errno);
+        if (!update_move_file(live, backup, NULL, "x-updater.nro"))
+            return fail(u, "Nao foi possivel guardar o NRO anterior por renomeacao nem copia (erro %d).", errno);
     }
     if (rename(temporary, live)) {
-        if (had_app && rename(backup, live))
-            return fail(u, "Falha ao instalar. Restaure x-updater.nro.bak no microSD.");
-        return fail(u, "Falha ao trocar o NRO. A versao anterior foi preservada.");
+        int install_error = errno;
+        if (had_app && !update_move_file(backup, live, NULL, "x-updater.nro.bak"))
+            return fail(u, "Falha ao instalar e restaurar o NRO (erro %d). Preserve o backup.", errno);
+        return fail(u, "Falha ao trocar o NRO novo (erro %d). A versao anterior foi preservada.", install_error);
     }
 #ifdef __SWITCH__
     fsdevCommitDevice("sdmc");

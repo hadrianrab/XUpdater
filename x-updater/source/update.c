@@ -238,7 +238,7 @@ static bool copy_file(const char *source, const char *destination,
     return ok;
 }
 
-static bool move_file(const char *source, const char *destination,
+bool update_move_file(const char *source, const char *destination,
                       OperationProgress progress, const char *item)
 {
     if (rename(source, destination) == 0)
@@ -675,7 +675,7 @@ static bool recover_entry(Update *u, const Entry *entry, OperationProgress progr
     if (saved < 0 || live < 0 || prepared < 0)
         return false;
     if (saved)
-        return (!live || remove(dest) == 0) && move_file(backup, dest, progress, entry->path);
+        return (!live || remove(dest) == 0) && update_move_file(backup, dest, progress, entry->path);
     if (!entry->had_file && live)
         return remove(dest) == 0;
     (void)prepared;
@@ -771,7 +771,7 @@ static bool apply_files(Update *u, const Entry *entries,
             if (snprintf(deferred, sizeof(deferred), "%s.aio", dest) >= (int)sizeof(deferred) ||
                 file_status(deferred) != 0)
                 return fail(u, "Ja existe uma atualizacao Atmosphere pendente: %.70s", entries[i].path);
-            if (!move_file(stage, deferred, progress, entries[i].path))
+            if (!update_move_file(stage, deferred, progress, entries[i].path))
                 return fail(u, "Falha ao preparar troca no proximo boot: %.70s (erro %d)",
                             entries[i].path, errno);
             if (progress)
@@ -779,10 +779,10 @@ static bool apply_files(Update *u, const Entry *entries,
             continue;
         }
         if (entries[i].had_file &&
-            (!parents(backup) || !move_file(dest, backup, progress, entries[i].path)))
+            (!parents(backup) || !update_move_file(dest, backup, progress, entries[i].path)))
             return fail(u, "Falha ao guardar o arquivo anterior: %.90s (erro %d)",
                         entries[i].path, errno);
-        if (!move_file(stage, dest, progress, entries[i].path))
+        if (!update_move_file(stage, dest, progress, entries[i].path))
             return fail(u, "Falha ao mover o arquivo novo: %.90s (erro %d)",
                         entries[i].path, errno);
         if (progress)
