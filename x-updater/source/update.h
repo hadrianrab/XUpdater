@@ -40,3 +40,5 @@ bool update_move_file(const char *source, const char *destination,
 bool update_prepare_firmware(Update *update, const char *archive, const char *version,
                              char result[XU_PATH], OperationProgress progress);
 bool update_firmware_cached(Update *update, const char *version, char result[XU_PATH]);
+bool update_mark_firmware_pending(Update *update, const char *target);
+void update_cleanup_completed_firmware(Update *update);

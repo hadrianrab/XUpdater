@@ -24,7 +24,8 @@
 #define METADATA_LIMIT (512U * 1024U)
 #define APP_LIMIT (16U * 1024U * 1024U)
 #define FIRMWARE_RELEASES 2U
-#define INDICAX_RELEASES 4U
+#define INDICAX_RELEASES 1U
+#define INDICAX_API_PAGE_SIZE 20U
 
 static const unsigned char built_in_catalog[] = {
 #include "catalog_data.inc"
@@ -547,7 +548,7 @@ bool catalog_load(Update *u, Catalog *list, Channel channel, unsigned page)
         return ok || fail(u, "Falha ao abrir o catalogo do aplicativo.");
     }
     if (channel == CAT_INDICAX || channel == CAT_FIRMWARE || channel == CAT_APP) {
-        unsigned per_page = channel == CAT_INDICAX ? INDICAX_RELEASES :
+        unsigned per_page = channel == CAT_INDICAX ? INDICAX_API_PAGE_SIZE :
                             channel == CAT_FIRMWARE ? FIRMWARE_RELEASES : CATALOG_PAGE_SIZE;
         snprintf(tail, sizeof(tail), "?per_page=%u&page=%u", per_page, page);
     } else {

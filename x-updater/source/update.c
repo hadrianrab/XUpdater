@@ -800,7 +800,7 @@ bool update_install(Update *u, OperationProgress progress)
     if (progress)
         progress("Limpando arquivos temporarios", "transaction", 0, 0);
     if (!join(tree, u->data, "transaction") || !join(pending, tree, "pending") ||
-        !join(journal, tree, "journal.tmp") || !clear_tree(tree))
+        !join(journal, tree, "journal.tmp") || !clear_tree(tree) || !parents(journal))
         return fail(u, "Nao foi possivel preparar a transacao no SD.");
     mz_zip_archive zip = {0};
     Entry *entries = NULL;
@@ -843,6 +843,14 @@ bool update_install(Update *u, OperationProgress progress)
     }
     commit_sd();
     clear_tree(tree);
+    if (ok) {
+        char package_downloads[XU_PATH];
+        if (progress)
+            progress("Limpando downloads antigos", "pacotes IndicaX", 0, 0);
+        if (join(package_downloads, u->data, "downloads/indicax"))
+            clear_tree(package_downloads);
+        commit_sd();
+    }
     return ok;
 }
 
@@ -992,4 +1000,90 @@ bool update_prepare_firmware(Update *u, const char *archive, const char *version
         return fail(u, "Falha ao preparar o firmware. Confira o ZIP e o espaco no SD.");
     }
     return true;
+}
+
+static int compare_firmware_versions(const unsigned a[3], const unsigned b[3])
+{
+    for (unsigned i = 0; i < 3; ++i)
+        if (a[i] != b[i])
+            return a[i] < b[i] ? -1 : 1;
+    return 0;
+}
+
+bool update_mark_firmware_pending(Update *u, const char *target)
+{
+#ifdef __SWITCH__
+    unsigned wanted[3];
+    if (!parse_firmware_version(target, wanted) || !hosversionGet())
+        return fail(u, "Nao foi possivel registrar o firmware preparado.");
+    u32 current = hosversionGet();
+    char path[XU_PATH];
+    if (!join(path, u->data, "firmware-pending"))
+        return fail(u, "Caminho do registro de firmware invalido.");
+    FILE *file = fopen(path, "wb");
+    if (!file)
+        return fail(u, "Nao foi possivel registrar o firmware preparado.");
+    bool written = fprintf(file, "%u.%u.%u %s\n", HOSVER_MAJOR(current),
+                           HOSVER_MINOR(current), HOSVER_MICRO(current), target) > 0;
+    bool ok = close_flushed(file) && written;
+    if (!ok) {
+        remove(path);
+        return fail(u, "Nao foi possivel salvar o registro do firmware preparado.");
+    }
+    commit_sd();
+    return true;
+#else
+    (void)target;
+    return fail(u, "O registro de firmware so esta disponivel no console.");
+#endif
+}
+
+void update_cleanup_completed_firmware(Update *u)
+{
+#ifdef __SWITCH__
+    char marker[XU_PATH], base[XU_PATH];
+    if (!join(marker, u->data, "firmware-pending") ||
+        !join(base, u->root, "firmware"))
+        return;
+    FILE *file = fopen(marker, "rb");
+    if (!file)
+        return;
+    unsigned old[3], target[3];
+    char target_text[48];
+    bool valid = fscanf(file, "%u.%u.%u %47s", &old[0], &old[1], &old[2], target_text) == 4 &&
+                 fgetc(file) == '\n' && fgetc(file) == EOF &&
+                 parse_firmware_version(target_text, target);
+    fclose(file);
+    u32 encoded = hosversionGet();
+    unsigned current[3] = {HOSVER_MAJOR(encoded), HOSVER_MINOR(encoded), HOSVER_MICRO(encoded)};
+    if (!valid || !encoded || compare_firmware_versions(current, old) <= 0 ||
+        compare_firmware_versions(current, target) < 0)
+        return;
+    DIR *dir = opendir(base);
+    if (!dir)
+        return;
+    bool ok = true;
+    for (struct dirent *item; ok && (item = readdir(dir));) {
+        if (item->d_name[0] == '.')
+            continue;
+        unsigned candidate[3];
+        if (!parse_firmware_version(item->d_name, candidate) ||
+            compare_firmware_versions(candidate, target) > 0)
+            continue;
+        char path[XU_PATH];
+        if (!join(path, base, item->d_name) || !is_directory(path) || !clear_tree(path))
+            ok = false;
+    }
+    closedir(dir);
+    if (ok) {
+        char downloads[XU_PATH];
+        ok = join(downloads, u->data, "downloads/firmware") && clear_tree(downloads);
+    }
+    if (ok) {
+        ok = remove(marker) == 0;
+        commit_sd();
+    }
+#else
+    (void)u;
+#endif
 }

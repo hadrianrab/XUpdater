@@ -115,6 +115,7 @@ static void home(void)
         show(UI_RECOVERY, "Atualização interrompida",
              "Restaure os arquivos anteriores antes de instalar outro pacote.");
     } else {
+        update_cleanup_completed_firmware(&update);
         show(UI_HOME, NULL, NULL);
     }
 }
@@ -311,6 +312,10 @@ static void handle_input(u64 keys)
                     break;
                 }
                 fclose(daybreak);
+                if (!update_mark_firmware_pending(&update, catalog.assets[view.selected].release)) {
+                    message("Não foi possível registrar a instalação", update.error, UI_FIRMWARE_CONFIRM);
+                    break;
+                }
                 envSetNextLoad(path, "\"/switch/daybreak.nro\" \"/firmware\"");
                 romfsExit();
                 exit_after_handoff = true;

@@ -214,7 +214,7 @@ static void right_text(Surface s, int right, int y, int width, int face, Color c
 
 typedef struct { const char *name, *description, *destination; } Section;
 static const Section sections[] = {
-    [CAT_INDICAX] = { "Atmosphère", "Mostra as 4 versões mais recentes do IndicaX para baixar e revisar.", "Pacote IndicaX" },
+    [CAT_INDICAX] = { "Atmosphère", "Mostra somente a versão mais recente do IndicaX para baixar e revisar.", "Pacote IndicaX" },
     [CAT_FIRMWARE] = { "Firmware", "Mostra as 2 versões mais recentes; verifica espaço e retoma downloads interrompidos.", "/firmware/" },
     [CAT_MODS] = { "Modificações", "Baixe e instale os mods compatíveis diretamente no Atmosphère.", "Atmosphère/contents e exefs_patches" },
     [CAT_TRANSLATIONS] = { "Traduções", "Veja todas em uma lista única e instale as traduções compatíveis.", "Atmosphère/contents" },
