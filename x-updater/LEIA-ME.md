@@ -1,4 +1,4 @@
-# X Updater 1.4.16
+# X Updater 1.4.17
 
 Extraia o ZIP na raiz do microSD. Abra **X Updater** pelo Homebrew Menu. O caminho padrão é `switch/x-updater/x-updater.nro`.
 
@@ -15,7 +15,7 @@ Na tela inicial, navegue pelas categorias com o direcional ou o analógico esque
 | Canal | Fonte padrão | Resultado |
 | --- | --- | --- |
 | Baixar Atmosphere (IndicaX) | [hadrianrab/IndicaX](https://github.com/hadrianrab/IndicaX/releases) | Mostra somente a versão estável mais recente do pacote IndicaX. Depois do download, use **A** na tela de revisão para instalar. |
-| Baixar firmware | [THZoria/NX_Firmware](https://github.com/THZoria/NX_Firmware/releases) | Antes do download, consulta o Atmosphère ativo e bloqueia firmwares acima do limite de suporte declarado por ele. Prepara os arquivos em `/firmware/<versão>`; depois do download, pressione **A** para abrir o Daybreak já apontado para a pasta. |
+| Baixar firmware | [THZoria/NX_Firmware](https://github.com/THZoria/NX_Firmware/releases) | Antes do download, consulta o Atmosphère ativo e bloqueia firmwares acima do limite de suporte declarado por ele. Prepara os NCAs em `/firmware/<versão>`; depois do download, pressione **A** para abrir o Daybreak diretamente nessa pasta. |
 | Modificações | Catálogo X Updater | Mostra autor, versão e página do projeto. Salva os ZIPs e IPS verificados em `switch/x-updater/downloads/modificacoes/`. |
 | Traduções | Catálogo X Updater | Mostra autor, versão e página do projeto. Salva os ZIPs e 7z verificados em `switch/x-updater/downloads/traducoes/`. |
 | Atualizar X Updater | hadrianrab/XUpdater | Consulta manualmente a mesma fonte usada na verificação ao abrir. |

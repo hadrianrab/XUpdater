@@ -379,6 +379,14 @@ static void handle_input(u64 keys)
         case UI_FIRMWARE_CONFIRM:
             if (keys & HidNpadButton_A) {
                 const char *path = "/switch/daybreak.nro";
+                char daybreak_args[128];
+                int args_length = snprintf(daybreak_args, sizeof(daybreak_args),
+                                           "\"/switch/daybreak.nro\" \"/firmware/%s\"",
+                                           catalog.assets[view.selected].release);
+                if (args_length < 0 || args_length >= (int)sizeof(daybreak_args)) {
+                    message("Caminho do firmware inválido", "Não foi possível montar o caminho da pasta para o Daybreak.", UI_FIRMWARE_CONFIRM);
+                    break;
+                }
                 FILE *daybreak = fopen("sdmc:/switch/daybreak.nro", "rb");
                 if (!daybreak) {
                     message("Daybreak não encontrado", "Instale switch/daybreak.nro no microSD e tente novamente.", UI_FILES);
@@ -389,7 +397,7 @@ static void handle_input(u64 keys)
                     message("Não foi possível registrar a instalação", update.error, UI_FIRMWARE_CONFIRM);
                     break;
                 }
-                envSetNextLoad(path, "\"/switch/daybreak.nro\" \"/firmware\"");
+                envSetNextLoad(path, daybreak_args);
                 romfsExit();
                 exit_after_handoff = true;
             }
