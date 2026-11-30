@@ -808,8 +808,11 @@ void catalog_cancel_app_restart(Update *u)
 bool catalog_finish_app_restart(Update *u)
 {
     char pending[XU_PATH], staged[XU_PATH], backup[XU_PATH], live[XU_PATH];
+    char backup_tmp[XU_PATH], install_tmp[XU_PATH];
     if (!app_path(pending, u, APP_RESTART_MARKER) || !app_path(staged, u, APP_STAGE) ||
-        !app_path(backup, u, "x-updater.nro.bak") || !app_path(live, u, "x-updater.nro"))
+        !app_path(backup, u, "x-updater.nro.bak") || !app_path(live, u, "x-updater.nro") ||
+        !app_path(backup_tmp, u, "x-updater.nro.bak.part") ||
+        !app_path(install_tmp, u, "x-updater.nro.install.part"))
         return fail(u, "Caminho da instalacao do X Updater muito longo.");
     FILE *marker = fopen(pending, "rb");
     if (!marker) {
@@ -840,11 +843,23 @@ bool catalog_finish_app_restart(Update *u)
     if (!had_old && errno != ENOENT)
         return fail(u, "Nao foi possivel verificar o NRO anterior (erro %d).", errno);
     if (had_old) {
-        if (!S_ISREG(old.st_mode) || !update_copy_file(live, backup, NULL, "x-updater.nro"))
+        if (!S_ISREG(old.st_mode) ||
+            !update_copy_file(live, backup_tmp, NULL, "x-updater.nro") ||
+            (remove(backup) != 0 && errno != ENOENT) ||
+            !update_move_file(backup_tmp, backup, NULL, "x-updater.nro")) {
+            remove(backup_tmp);
             return fail(u, "O X Updater novo esta ativo, mas nao foi possivel validar a copia de seguranca do anterior (erro %d).", errno);
+        }
     }
-    if (!update_copy_file(staged, live, NULL, "x-updater.nro-update")) {
+    if (!update_copy_file(staged, install_tmp, NULL, "x-updater.nro-update") ||
+        !update_sha256_matches(install_tmp, asset.sha256, asset.size, NULL)) {
+        remove(install_tmp);
+        return fail(u, "A copia temporaria da nova versao falhou na verificacao; o NRO anterior foi preservado.");
+    }
+    if ((remove(live) != 0 && errno != ENOENT) ||
+        !update_move_file(install_tmp, live, NULL, "x-updater.nro-update")) {
         int install_error = errno;
+        remove(install_tmp);
         if (had_old && !update_copy_file(backup, live, NULL, "x-updater.nro.bak"))
             return fail(u, "A copia da nova versao falhou (erro %d) e a restauracao tambem falhou (erro %d); o backup foi preservado.", install_error, errno);
         return fail(u, "A versao nova continua ativa pelo arquivo temporario; o NRO principal anterior foi preservado (erro %d).", install_error);
@@ -855,6 +870,7 @@ bool catalog_finish_app_restart(Update *u)
         if (!had_old) remove(live);
         return fail(u, "O NRO copiado nao passou no SHA-256; a versao anterior foi restaurada.");
     }
+    remove(backup_tmp);
     remove(pending);
     char metadata[XU_PATH];
     if (app_path(metadata, u, APP_STAGE_META))
