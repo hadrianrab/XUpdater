@@ -24,8 +24,7 @@
 #define METADATA_LIMIT (512U * 1024U)
 #define APP_LIMIT (16U * 1024U * 1024U)
 #define FIRMWARE_RELEASES 2U
-#define INDICAX_RELEASES 1U
-#define INDICAX_API_PAGE_SIZE 20U
+#define INDICAX_API_PAGE_SIZE 100U
 #define APP_STAGE "x-updater-update.nro"
 #define APP_STAGE_META "x-updater-update.meta"
 #define APP_RESTART_MARKER "x-updater-update.pending"
@@ -114,6 +113,58 @@ static bool version_is_higher(const char *tag, const char *reference)
     for (unsigned i = 0; i < 3; ++i)
         if (incoming[i] != installed[i])
             return incoming[i] > installed[i];
+    return false;
+}
+
+static bool parse_indicax_version(const char *text, unsigned version[5])
+{
+    memset(version, 0, 5 * sizeof(*version));
+    for (unsigned i = 0; i < 3; ++i) {
+        unsigned digits = 0, value = 0;
+        while (*text >= '0' && *text <= '9') {
+            if (++digits > 5)
+                return false;
+            value = value * 10 + (unsigned)(*text++ - '0');
+        }
+        if (!digits || (i < 2 && *text++ != '.'))
+            return false;
+        version[i] = value;
+    }
+    if (!*text)
+        return true;
+    if (*text++ != '.')
+        return false;
+    unsigned digits = 0;
+    while (*text >= '0' && *text <= '9') {
+        if (++digits > 5)
+            return false;
+        version[3] = version[3] * 10 + (unsigned)(*text++ - '0');
+    }
+    if (!digits)
+        return false;
+    if (!*text)
+        return true;
+    if (*text++ != '-')
+        return false;
+    digits = 0;
+    while (*text >= '0' && *text <= '9') {
+        if (++digits > 5)
+            return false;
+        version[4] = version[4] * 10 + (unsigned)(*text++ - '0');
+    }
+    while (*text == '\r' || *text == '\n')
+        ++text;
+    return digits && !*text;
+}
+
+static bool indicax_version_is_higher(const char *candidate, const char *current)
+{
+    unsigned left[5], right[5];
+    if (!parse_indicax_version(candidate, left) || !parse_indicax_version(current, right))
+        return false;
+    for (unsigned i = 0; i < 5; ++i)
+        if (left[i] != right[i])
+            return left[i] > right[i];
     return false;
 }
 
@@ -413,6 +464,9 @@ static void add_release(Catalog *list, Channel channel, const char *prefix, cons
                 continue;
             memcpy(asset->release, name + strlen("IndicaX-"), package_version_length);
             asset->release[package_version_length] = 0;
+            unsigned version[5];
+            if (!parse_indicax_version(asset->release, version))
+                continue;
         } else {
             strcpy(asset->release, *tag == 'v' &&
                    (channel == CAT_APP || channel == CAT_FIRMWARE) ? tag + 1 : tag);
@@ -441,8 +495,7 @@ bool catalog_parse(Catalog *list, Channel channel, const char *repo, const char 
     bool valid = release_list ? cJSON_IsArray(root) : cJSON_IsObject(root);
     if (valid && release_list) {
         const cJSON *release;
-        unsigned release_limit = channel == CAT_INDICAX ? INDICAX_RELEASES :
-                                channel == CAT_FIRMWARE ? FIRMWARE_RELEASES : CATALOG_CAPACITY;
+        unsigned release_limit = channel == CAT_FIRMWARE ? FIRMWARE_RELEASES : CATALOG_CAPACITY;
         unsigned matched_releases = 0;
         cJSON_ArrayForEach(release, root) {
             unsigned before = list->count;
@@ -459,6 +512,14 @@ bool catalog_parse(Catalog *list, Channel channel, const char *repo, const char 
         unsigned best = 0;
         for (unsigned i = 1; i < list->count; ++i)
             if (version_is_higher(list->assets[i].release, list->assets[best].release))
+                best = i;
+        list->assets[0] = list->assets[best];
+        list->count = 1;
+    }
+    if (channel == CAT_INDICAX && list->count > 1) {
+        unsigned best = 0;
+        for (unsigned i = 1; i < list->count; ++i)
+            if (indicax_version_is_higher(list->assets[i].release, list->assets[best].release))
                 best = i;
         list->assets[0] = list->assets[best];
         list->count = 1;
