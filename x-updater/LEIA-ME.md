@@ -1,4 +1,4 @@
-# X Updater 1.4.15
+# X Updater 1.4.16
 
 Extraia o ZIP na raiz do microSD. Abra **X Updater** pelo Homebrew Menu. O caminho padrão é `switch/x-updater/x-updater.nro`.
 
@@ -19,6 +19,8 @@ Na tela inicial, navegue pelas categorias com o direcional ou o analógico esque
 | Modificações | Catálogo X Updater | Mostra autor, versão e página do projeto. Salva os ZIPs e IPS verificados em `switch/x-updater/downloads/modificacoes/`. |
 | Traduções | Catálogo X Updater | Mostra autor, versão e página do projeto. Salva os ZIPs e 7z verificados em `switch/x-updater/downloads/traducoes/`. |
 | Atualizar X Updater | hadrianrab/XUpdater | Consulta manualmente a mesma fonte usada na verificação ao abrir. |
+
+Downloads parciais interrompidos são mantidos para retomada por até 24 horas. Na abertura do app, parciais mais antigos são removidos automaticamente. O prazo usa o horário de modificação no microSD e continua valendo após atualizar o X Updater.
 
 Em **Modificações** ou **Traduções**, pressione **A** para ver o autor, as instruções e a fonte. Quando houver download direto, pressione **A** novamente para baixar o arquivo. O aplicativo confere o SHA-256 e salva o patch para instalação manual. Nos demais itens, a página indicada reúne o download e as instruções. As traduções aparecem em uma única lista; modificações podem ter páginas.
 

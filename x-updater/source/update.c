@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #ifdef _WIN32
 #include <direct.h>
 #include <io.h>
@@ -33,6 +34,7 @@
 #define ENTRY_INDEX(entry) ((entry)->index & ~ENTRY_UNCHANGED)
 #define VERSION_FILE "indicax.txt"
 #define RELEASE_HASH "79e0f8787a224f8c8a6502785f5cb089b62bce9f7cbe72f5f435cb9cd4dbdbbf"
+#define PARTIAL_TTL_SECONDS (24 * 60 * 60)
 
 typedef struct {
     char path[256];
@@ -628,6 +630,40 @@ bool update_open(Update *u, const char *root)
         fclose(file);
     }
     return true;
+}
+
+static void prune_partial_tree(const char *directory, time_t now)
+{
+    DIR *dir = opendir(directory);
+    if (!dir) return;
+    for (struct dirent *item; (item = readdir(dir));) {
+        if (!strcmp(item->d_name, ".") || !strcmp(item->d_name, ".."))
+            continue;
+        char path[XU_PATH];
+        if (!join(path, directory, item->d_name))
+            continue;
+        struct stat info;
+        if (stat(path, &info) != 0)
+            continue;
+        if (S_ISDIR(info.st_mode)) {
+            prune_partial_tree(path, now);
+        } else if (S_ISREG(info.st_mode)) {
+            size_t length = strlen(item->d_name);
+            if (length > 5 && !strcmp(item->d_name + length - 5, ".part") &&
+                info.st_mtime <= now && now - info.st_mtime >= PARTIAL_TTL_SECONDS)
+                remove(path);
+        }
+    }
+    closedir(dir);
+}
+
+void update_cleanup_stale_partials(Update *u)
+{
+    if (!u || !u->data[0]) return;
+    time_t now = time(NULL);
+    /* A missing/invalid console clock must never make fresh downloads look stale. */
+    if (now < 1577836800) return;
+    prune_partial_tree(u->data, now);
 }
 
 static bool clear_preboot_files(const Update *u)

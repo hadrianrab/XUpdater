@@ -168,6 +168,7 @@ static void home(void)
         show(UI_RECOVERY, "Atualização interrompida",
              "Restaure os arquivos anteriores antes de instalar outro pacote.");
     } else {
+        update_cleanup_stale_partials(&update);
         update_cleanup_completed_firmware(&update);
         refresh_system_status();
         show(UI_STATUS, NULL, NULL);

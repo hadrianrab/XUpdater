@@ -26,6 +26,7 @@ typedef struct {
 } Update;
 
 bool update_open(Update *update, const char *root);
+void update_cleanup_stale_partials(Update *update);
 bool update_pending(const Update *update);
 bool update_inspect(Update *update, OperationProgress progress);
 bool download_package(Update *update, DownloadProgress progress);
