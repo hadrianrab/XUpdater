@@ -1,8 +1,8 @@
-# X Updater 1.4.14
+# X Updater 1.4.15
 
 Extraia o ZIP na raiz do microSD. Abra **X Updater** pelo Homebrew Menu. O caminho padrão é `switch/x-updater/x-updater.nro`.
 
-Ao abrir, o aplicativo procura uma release pública e estável mais nova no repositório **hadrianrab/XUpdater**. Quando encontra um NRO compatível, mostra a versão instalada e a disponível. Pressione **A** para baixar a nova versão ou **B** para continuar. A troca é feita em duas etapas: o arquivo atual permanece no lugar enquanto a versão nova é validada; ao pressionar **A**, o X Updater abre a cópia temporária e, já com a nova versão em execução, atualiza o caminho principal e guarda o anterior em `switch/x-updater/x-updater.nro.bak`. Se a etapa final falhar, a versão temporária continua em execução e o backup anterior é preservado.
+Ao abrir, o aplicativo procura uma release pública e estável mais nova no repositório **hadrianrab/XUpdater**. Quando encontra um NRO compatível, mostra a versão instalada e a disponível. Pressione **A** para baixar a nova versão ou **B** para continuar. A troca é feita em duas etapas: o arquivo atual permanece no lugar enquanto a versão nova é validada; ao pressionar **A**, o X Updater abre a cópia temporária e, já com a nova versão em execução, atualiza o caminho principal e guarda o anterior em `switch/x-updater/x-updater.nro.bak`. Se a etapa final falhar, a versão temporária continua em execução e o backup anterior é preservado. Após instalar um pacote, o ZIP usado e seu checksum são removidos junto com os caches antigos.
 
 ## Status do console
 

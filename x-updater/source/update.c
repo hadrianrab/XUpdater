@@ -960,6 +960,10 @@ bool update_install(Update *u, OperationProgress progress)
             progress("Limpando downloads antigos", "pacotes IndicaX", 0, 0);
         if (join(package_downloads, u->data, "downloads/indicax"))
             clear_tree(package_downloads);
+        if (remove(u->package) != 0 && errno != ENOENT)
+            snprintf(u->error, sizeof(u->error), "Instalado; o ZIP usado permaneceu em switch/x-updater/IndicaX.zip.");
+        if (remove(u->hash_file) != 0 && errno != ENOENT)
+            snprintf(u->error, sizeof(u->error), "Instalado; o arquivo IndicaX.sha256 não pôde ser removido.");
         commit_sd();
     }
     return ok;

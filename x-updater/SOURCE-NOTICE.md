@@ -1,4 +1,4 @@
-# Código-fonte e licenças — X Updater 1.4.14
+# Código-fonte e licenças — X Updater 1.4.15
 
 O código desta versão acompanha o executável distribuído. O projeto está sob
 GPL-2.0-only. Consulte `LICENSE` e os avisos em `third_party/` para os
