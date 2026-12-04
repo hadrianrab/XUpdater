@@ -1,19 +1,21 @@
 # X Updater
 
-Homebrew para Nintendo Switch que consulta releases do Atmosphère e firmware e instala traduções e modificações no microSD.
+Homebrew para Nintendo Switch que consulta releases do Atmosphère e firmware, atualiza o pacote IndicaX e instala traduções e modificações no microSD.
 
-## Versão
+## Versão atual
 
-A release estável atual é **1.4.15**. Reinstalar a mesma versão substitui todos os arquivos gerenciados do pacote para permitir reparos; configurações e dados pessoais preservados não são sobrescritos. Atualizações para uma versão mais nova continuam alterando apenas arquivos diferentes. Após instalar, o ZIP usado, seu checksum e os caches antigos de pacote são removidos. O firmware aplicado e seus downloads são removidos quando a próxima abertura confirma que o Daybreak concluiu.
+**1.4.19.** [Baixe a release mais recente](https://github.com/hadrianrab/XUpdater/releases/latest). A atualização do próprio aplicativo prepara e valida cópias temporárias, mantém o backup e substitui o arquivo principal depois que a nova versão abre.
 
-A primeira tela mostra o pacote instalado, o firmware atual, a versão do Atmosphère, seu limite de firmware e o espaço livre. O catálogo de pacotes IndicaX exibe somente a versão estável mais recente. Os arquivos de firmware preparados e já aplicados pelo Daybreak, junto com seus downloads antigos, são limpos na próxima abertura do X Updater. A atualização do próprio X Updater inicia pela cópia temporária validada; só então grava a versão principal e mantém o backup anterior.
+A tela inicial mostra o pacote instalado, o firmware atual, a versão do Atmosphère, o limite de firmware e o espaço livre. O catálogo do IndicaX seleciona a maior versão estável publicada, considerando também o número da revisão.
 
-## Arquivos da release 1.4.15
+Reinstalar a mesma versão substitui os arquivos gerenciados do pacote para permitir reparos e preserva as configurações e os dados pessoais considerados pelo atualizador. Ao atualizar para uma versão mais recente, o aplicativo substitui apenas os arquivos que mudaram. A limpeza de firmware preparado ocorre depois que a próxima abertura confirma a instalação pelo Daybreak.
 
-- `x-updater.nro`: NRO atualizado ou instalação manual.
-- `X-Updater-1.4.15.zip`: instalação inicial no microSD.
-- `X-Updater-1.4.15-source.zip`: fontes e licenças correspondentes.
+## Arquivos para download
 
-O pacote completo IndicaX está em [hadrianrab/IndicaX](https://github.com/hadrianrab/IndicaX/releases).
+- `x-updater.nro` — aplicativo para instalação manual.
+- `X-Updater-1.4.19.zip` — pacote para a instalação inicial no microSD.
+- `X-Updater-1.4.19-source.zip` — código-fonte e licenças.
 
-O projeto está sob GPL-2.0-only. Consulte `LICENSE` e os avisos das dependências incluídas.
+A release inclui um arquivo `.sha256` para cada download acima. O pacote completo está na [release mais recente do IndicaX](https://github.com/hadrianrab/IndicaX/releases/latest).
+
+O projeto usa a licença GPL-2.0-only. Consulte o arquivo `LICENSE` e os avisos das dependências incluídas.
