@@ -145,7 +145,7 @@ bool updater_reboot_with_helper(char *error, size_t error_size)
         return handoff_error(error, error_size, "Não foi possível identificar o modelo do console", model_result);
 
     if (model == SetSysProductModel_Nx || model == SetSysProductModel_Copper)
-        return reboot_to_rcm_helper(helper, sizeof(helper), error, error_size);
+        return reboot_to_rcm_helper(helper, helper_size, error, error_size);
 
     const char *next_payload = NULL;
     if (path_exists("sdmc:/bootloader/update.bin"))

@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "indicax.h"
 #include "version.h"
 #include <stdio.h>
 #include <string.h>
@@ -214,7 +215,7 @@ static void right_text(Surface s, int right, int y, int width, int face, Color c
 
 typedef struct { const char *name, *description, *destination; } Section;
 static const Section sections[] = {
-    [CAT_INDICAX] = { "Atmosphère", "Mostra somente a versão mais recente do IndicaX para baixar e revisar.", "Pacote IndicaX" },
+    [CAT_INDICAX] = { "Atmosphère", "Compare o IndicaX do microSD com a versão mais recente antes de baixar.", "Pacote IndicaX" },
     [CAT_FIRMWARE] = { "Firmware", "Mostra as 2 versões mais recentes; verifica espaço e retoma downloads interrompidos.", "/firmware/" },
     [CAT_MODS] = { "Modificações", "Baixe e instale os mods compatíveis diretamente no Atmosphère.", "Atmosphère/contents e exefs_patches" },
     [CAT_TRANSLATIONS] = { "Traduções", "Veja todas em uma lista única e instale as traduções compatíveis.", "Atmosphère/contents" },
@@ -309,6 +310,17 @@ static void frame(Surface s, const UiView *v)
             hint(s, &x, "↑ ↓", "Navegar", false);
             break;
         case UI_FILES:
+            if (v->channel == CAT_INDICAX) {
+                if (v->catalog->count) {
+                    IndicaXStatus status = indicax_status(installed, v->catalog->assets[0].release);
+                    if (status != INDICAX_OLDER)
+                        hint(s, &x, "A", status == INDICAX_CURRENT ? "Baixar para reinstalar" :
+                                         status == INDICAX_UPDATE ? "Baixar atualização" : "Baixar pacote", true);
+                }
+                hint(s, &x, "B", "Voltar", false);
+                hint(s, &x, "Y", "Verificar novamente", false);
+                break;
+            }
             if (v->catalog->count)
                 hint(s, &x, "A", v->catalog->curated ? "Ver detalhes" : "Baixar", true);
             hint(s, &x, "B", "Voltar", false);
@@ -332,9 +344,13 @@ static void frame(Surface s, const UiView *v)
             hint(s, &x, "B", "Voltar", false);
             break;
         case UI_REVIEW:
+            hint(s, &x, "A", indicax_status(installed, v->update->version) == INDICAX_CURRENT ?
+                             "Reinstalar" : "Instalar", true);
+            hint(s, &x, "B", "Cancelar", false);
+            break;
         case UI_APP_UPDATE:
-            hint(s, &x, "A", v->screen == UI_REVIEW ? "Instalar" : "Baixar e instalar", true);
-            hint(s, &x, "B", v->screen == UI_REVIEW ? "Cancelar" : "Agora não", false);
+            hint(s, &x, "A", "Baixar e instalar", true);
+            hint(s, &x, "B", "Agora não", false);
             break;
         case UI_APP_RESTART:
             hint(s, &x, "A", "Reabrir X Updater", true);
@@ -378,7 +394,8 @@ static void dashboard(Surface s, unsigned active)
     paragraph(s, 428, 260, 464, BODY, muted, sec->description, 3);
     box(s, 1014, 182, 166, 166, selected_edge, selected_bg);
     icon(s, active, 1049, 217, 4, amber);
-    const char *action = active == CAT_APP ? "Buscar atualização" : "Ver downloads";
+    const char *action = active == CAT_APP ? "Buscar atualização" :
+                         active == CAT_INDICAX ? "Verificar versão" : "Ver downloads";
     int action_width = measure(LABEL, action);
     box(s, 425, 369, action_width + 46, 55, amber, amber);
     text(s, 447, 383, action_width + 1, LABEL, ink, action);
@@ -424,11 +441,64 @@ static void system_status(Surface s, const UiView *v)
                 "Usado para downloads, backups e instalação de atualizações");
 }
 
+static void format_mib(char *out, size_t capacity, uint64_t bytes);
+
+static void indicax_offer(Surface s, const UiView *v)
+{
+    const Asset *asset = &v->catalog->assets[0];
+    const char *installed = v->update->installed;
+    IndicaXStatus status = indicax_status(installed, asset->release);
+    const char *title, *detail;
+    Color accent = amber;
+    switch (status) {
+        case INDICAX_CURRENT:
+            title = "Você já tem a versão mais recente";
+            detail = "Só baixe novamente se precisar reparar o pacote. Suas configurações serão preservadas.";
+            accent = RGB(94, 211, 156);
+            break;
+        case INDICAX_UPDATE:
+            title = "Atualização recomendada";
+            detail = "Há uma versão mais nova do IndicaX. Depois do download, revise as mudanças antes de instalar.";
+            break;
+        case INDICAX_OLDER:
+            title = "Sua versão é mais nova que a disponível";
+            detail = "O download foi bloqueado para evitar a instalação de uma versão anterior.";
+            accent = muted;
+            break;
+        default:
+            title = "Versão instalada não identificada";
+            detail = "Não foi possível ler a versão em indicax.txt. Você pode baixar o pacote e revisar antes de instalar.";
+            accent = muted;
+            break;
+    }
+
+    box(s, 42, 197, 1196, 427, border, panel);
+    fill(s, 77, 228, 48, 3, accent);
+    text(s, 75, 248, 1124, SUBTITLE, accent, title);
+    paragraph(s, 77, 302, 1120, BODY, muted, detail, 2);
+    box(s, 76, 380, 550, 128, border, card);
+    box(s, 650, 380, 554, 128, status == INDICAX_UPDATE ? selected_edge : border,
+        status == INDICAX_UPDATE ? selected_bg : card);
+    text(s, 100, 401, 500, SMALL, muted, "IndicaX no microSD");
+    text(s, 99, 441, 500, LABEL, white, status == INDICAX_UNKNOWN ? "Não identificado" : installed);
+    text(s, 674, 401, 506, SMALL, muted, "Última versão publicada");
+    text(s, 673, 441, 506, LABEL, status == INDICAX_UPDATE ? amber : white, asset->release);
+    char size[40];
+    format_mib(size, sizeof(size), asset->size);
+    fill(s, 77, 538, 1126, 1, border);
+    text(s, 77, 561, 918, BODY, white, asset->name);
+    right_text(s, 1203, 561, 190, BODY, muted, size);
+}
+
 static void files(Surface s, const UiView *v)
 {
     const Catalog *cat = v->catalog;
     text(s, 43, 115, 900, SUBTITLE, white, sections[v->channel].name);
     text(s, 44, 162, 860, SMALL, muted, cat->repo);
+    if (v->channel == CAT_INDICAX && cat->count) {
+        indicax_offer(s, v);
+        return;
+    }
     char page[96];
     unsigned first = v->selected / 8 * 8;
     if (cat->count && (v->channel == CAT_TRANSLATIONS || v->channel == CAT_MODS))
@@ -518,20 +588,26 @@ static void details(Surface s, const UiView *v)
         info(s, 359, "Versão carregada ao reabrir", v->catalog->assets[0].release);
         info(s, 416, "Atalho", "A abre a versão recém-instalada");
     } else if (v->screen == UI_FIRMWARE_CONFIRM) {
-        info(s, 359, "Destino do firmware", "/firmware/");
-        info(s, 416, "Instalação", "A abre o Daybreak com /firmware");
+        char folder[80];
+        snprintf(folder, sizeof(folder), "/firmware/%s", v->catalog->assets[v->selected].release);
+        info(s, 449, "Destino do firmware", folder);
+        info(s, 506, "Instalação", "A abre o Daybreak");
     } else if (v->screen == UI_REVIEW) {
         char value[64];
-        info(s, 290, "Versão do pacote", v->update->version);
+        info(s, 269, "IndicaX no microSD", *v->update->installed ? v->update->installed : "Não identificado");
+        info(s, 317, "Versão do pacote verificado", v->update->version);
         snprintf(value, sizeof(value), "%u", v->update->files - v->update->unchanged);
-        info(s, 344, "Arquivos a instalar", value);
+        info(s, 365, "Alterações no cartão", value);
         snprintf(value, sizeof(value), "%u", v->update->unchanged);
-        info(s, 398, "Arquivos já iguais ignorados", value);
+        if (v->update->tinfoil_options)
+            info(s, 413, "Tinfoil • pausar com backup", "Autoatualização e ícones");
+        else
+            info(s, 413, "Arquivos já iguais ignorados", value);
         snprintf(value, sizeof(value), "%u", v->update->preserved);
-        info(s, 452, "Configurações preservadas", value);
+        info(s, 461, "Configurações preservadas", value);
         snprintf(value, sizeof(value), "Cerca de %llu MiB",
                  (unsigned long long)((v->update->bytes + 1048575) / 1048576));
-        info(s, 506, "Espaço temporário", value);
+        info(s, 509, "Espaço temporário", value);
     } else if (v->screen == UI_BUSY && v->phase) {
         char status[192], downloaded[40], total[40], remaining[40], rate[40], eta[24];
         text(s, 166, 447, 600, BODY, white, v->phase);

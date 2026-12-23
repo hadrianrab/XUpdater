@@ -23,6 +23,7 @@ typedef struct {
     unsigned files;
     unsigned unchanged;
     unsigned preserved;
+    bool tinfoil_options;
 } Update;
 
 bool update_open(Update *update, const char *root);
@@ -33,6 +34,7 @@ bool download_package(Update *update, DownloadProgress progress);
 bool update_install(Update *update, OperationProgress progress);
 bool update_recover(Update *update, OperationProgress progress);
 bool update_cancel_preboot(Update *update);
+bool update_cancel_firmware_pending(Update *update);
 bool update_sha256_matches(const char *path, const char *expected, uint64_t limit,
                            OperationProgress progress);
 bool update_free_space(uint64_t *bytes);

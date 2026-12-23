@@ -134,7 +134,7 @@ bool https_download(const char *url, const char *path, size_t limit, long *statu
         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
         curl_easy_setopt(curl, CURLOPT_SSLVERSION, (long)CURL_SSLVERSION_TLSv1_2);
-        curl_easy_setopt(curl, CURLOPT_CAINFO, NULL);
+        curl_easy_setopt(curl, CURLOPT_CAINFO, "romfs:/cacert.pem");
         curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, limit <= 524288U ? 4L : 20L);
         curl_easy_setopt(curl, CURLOPT_TIMEOUT, limit <= 524288U ? 8L : 600L);
         curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1024L);
@@ -162,7 +162,10 @@ bool https_download(const char *url, const char *path, size_t limit, long *statu
     curl_global_cleanup();
     socketExit();
     if (offset && (result == CURLE_RANGE_ERROR || response_code == 200 || response_code == 416)) {
-        remove(path);
+        if (remove(path) != 0) {
+            snprintf(error, error_size, "Não foi possível reiniciar o download parcial. Verifique o microSD.");
+            return false;
+        }
         return https_download(url, path, limit, status, error, error_size, progress);
     }
     if (result != CURLE_OK) {
@@ -178,8 +181,12 @@ bool https_download(const char *url, const char *path, size_t limit, long *statu
 bool download_package(Update *update, DownloadProgress progress)
 {
     char config[XU_PATH], temporary[XU_PATH], url[1500], hash[80];
-    snprintf(config, sizeof(config), "%s/fonte.txt", update->data);
-    snprintf(temporary, sizeof(temporary), "%s/remoto.zip", update->data);
+    int c = snprintf(config, sizeof(config), "%s/fonte.txt", update->data);
+    int t = snprintf(temporary, sizeof(temporary), "%s/remoto.zip", update->data);
+    if (c < 0 || c >= (int)sizeof(config) || t < 0 || t >= (int)sizeof(temporary)) {
+        snprintf(update->error, sizeof(update->error), "Caminho de download muito longo.");
+        return false;
+    }
     FILE *file = fopen(config, "rb");
     bool valid = file && read_line(file, url, sizeof(url)) && read_line(file, hash, sizeof(hash));
     if (file)

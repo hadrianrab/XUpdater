@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "indicax.h"
 #include "reboot_payload.h"
 #include <stdio.h>
 #include <string.h>
@@ -119,11 +120,10 @@ static void refresh_system_status(void)
     else
         snprintf(system_status.firmware, sizeof(system_status.firmware), "Não detectado");
 
-    unsigned package_major, package_minor, package_micro, package_revision, package_build;
-    if (sscanf(update.installed, "%u.%u.%u.%u-%u", &package_major, &package_minor,
-               &package_micro, &package_revision, &package_build) == 5 && package_major == 1)
+    unsigned package[5];
+    if (indicax_parse(update.installed, package) && package[0] == 1 && strchr(update.installed, '-'))
         snprintf(system_status.package_firmware, sizeof(system_status.package_firmware),
-                 "%u.%u.%u", package_minor, package_micro, package_revision);
+                 "%u.%u.%u", package[1], package[2], package[3]);
     else
         snprintf(system_status.package_firmware, sizeof(system_status.package_firmware), "Não identificado");
 
@@ -205,22 +205,27 @@ static void open_channel(unsigned page)
 static void review(UiScreen target)
 {
     back_to = target;
-    show(UI_REVIEW, "Revisar atualização do IndicaX", NULL);
+    IndicaXStatus status = indicax_status(update.installed, update.version);
+    show(UI_REVIEW, status == INDICAX_CURRENT ? "Reinstalar o IndicaX" :
+                    status == INDICAX_UPDATE ? "Revisar atualização do IndicaX" :
+                                               "Revisar instalação do IndicaX", NULL);
 }
 
 static void download_selected(Channel type, unsigned index)
 {
+    if (type == CAT_INDICAX &&
+        indicax_status(update.installed, catalog.assets[index].release) == INDICAX_OLDER)
+        return;
     char result[XU_PATH] = {0};
     static char title[96];
     const char *action = type == CAT_INDICAX ? "pacote IndicaX" :
                          type == CAT_FIRMWARE ? "e preparando firmware" :
                          type == CAT_MODS ? "modificacao" :
                          type == CAT_TRANSLATIONS ? "traducao" : "atualizacao do X Updater";
-    if (type == CAT_FIRMWARE)
+    if (type == CAT_FIRMWARE) {
         firmware_compatibility_detail[0] = 0;
-    if (type == CAT_FIRMWARE)
         snprintf(title, sizeof(title), "Verificando Atmosphère para %s", catalog.assets[index].release);
-    else
+    } else
         snprintf(title, sizeof(title), "Baixando %s", action);
     show(UI_BUSY, title, catalog.assets[index].name);
     if (type == CAT_APP)
@@ -258,8 +263,13 @@ static void go_back(void)
 {
     if (view.screen == UI_CATALOG_CONFIRM) {
         show(UI_CATALOG_ENTRY, NULL, NULL);
-    } else if (view.screen == UI_CATALOG_ENTRY ||
-        ((view.screen == UI_MESSAGE || view.screen == UI_REVIEW) && back_to == UI_FILES))
+    } else if (view.screen == UI_MESSAGE && back_to == UI_FIRMWARE_CONFIRM) {
+        show(UI_FIRMWARE_CONFIRM, "Confirmar instalação do firmware", firmware_ready_detail);
+    } else if (view.screen == UI_MESSAGE && back_to == UI_STATUS) {
+        refresh_system_status();
+        show(UI_STATUS, NULL, NULL);
+    } else if (view.screen == UI_CATALOG_ENTRY || view.screen == UI_FIRMWARE_CONFIRM ||
+               ((view.screen == UI_MESSAGE || view.screen == UI_REVIEW) && back_to == UI_FILES))
         files();
     else if (view.screen != UI_RECOVERY && view.screen != UI_BUSY)
         menu();
@@ -294,7 +304,9 @@ static void handle_input(u64 keys)
             }
             break;
         case UI_FILES:
-            if ((keys & up) && view.selected) {
+            if ((keys & HidNpadButton_Y) && view.channel == CAT_INDICAX) {
+                open_channel(1);
+            } else if ((keys & up) && view.selected) {
                 --view.selected;
                 draw();
             } else if ((keys & down) && view.selected + 1 < catalog.count) {
@@ -397,7 +409,18 @@ static void handle_input(u64 keys)
                     message("Não foi possível registrar a instalação", update.error, UI_FIRMWARE_CONFIRM);
                     break;
                 }
-                envSetNextLoad(path, daybreak_args);
+                Result launch = envSetNextLoad(path, daybreak_args);
+                if (R_FAILED(launch)) {
+                    if (update_cancel_firmware_pending(&update))
+                        snprintf(update.error, sizeof(update.error),
+                                 "Não foi possível abrir o Daybreak (erro 0x%08X). Tente novamente.",
+                                 (unsigned)launch);
+                    else
+                        snprintf(update.error, sizeof(update.error),
+                                 "O Daybreak não abriu e o marcador de firmware não pôde ser removido. Preserve o microSD.");
+                    message("Daybreak não iniciado", update.error, UI_FIRMWARE_CONFIRM);
+                    break;
+                }
                 romfsExit();
                 exit_after_handoff = true;
             }

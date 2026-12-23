@@ -1,5 +1,7 @@
 #include "update.h"
+#include "indicax.h"
 #include "miniz.h"
+#include "cJSON.h"
 #include "sha256.h"
 
 #include <ctype.h>
@@ -362,66 +364,6 @@ static bool parse_firmware_version(const char *text, unsigned version[3])
     return !*text;
 }
 
-static bool parse_package_version(const char *text, unsigned version[5])
-{
-    unsigned legacy[3];
-    if (parse_firmware_version(text, legacy)) {
-        memset(version, 0, 5 * sizeof(*version));
-        memcpy(version, legacy, sizeof(legacy));
-        return true;
-    }
-    memset(version, 0, 5 * sizeof(*version));
-    for (unsigned i = 0; i < 4; ++i) {
-        unsigned digits = 0, value = 0;
-        while (*text >= '0' && *text <= '9') {
-            if (++digits > 5)
-                return false;
-            value = value * 10 + (unsigned)(*text++ - '0');
-        }
-        if (!digits || (i < 3 && *text++ != '.'))
-            return false;
-        version[i] = value;
-        if (i == 2 && *text == '.')
-            continue;
-    }
-    if (*text++ != '-')
-        return false;
-    unsigned digits = 0;
-    while (*text >= '0' && *text <= '9') {
-        if (++digits > 5)
-            return false;
-        version[4] = version[4] * 10 + (unsigned)(*text++ - '0');
-    }
-    if (!digits)
-        return false;
-    while (*text == '\r' || *text == '\n')
-        ++text;
-    return !*text;
-}
-
-static bool parse_installed_package_version(const char *text, unsigned version[5])
-{
-    if (parse_package_version(text, version))
-        return true;
-    unsigned legacy[3];
-    if (!parse_firmware_version(text, legacy))
-        return false;
-    version[0] = legacy[0];
-    version[1] = legacy[1];
-    version[2] = legacy[2];
-    version[3] = version[4] = 0;
-    return true;
-}
-
-static int compare_package_versions(const unsigned left[5], const unsigned right[5])
-{
-    for (unsigned i = 0; i < 5; ++i) {
-        if (left[i] != right[i])
-            return left[i] < right[i] ? -1 : 1;
-    }
-    return 0;
-}
-
 static bool package_hash(Update *u, OperationProgress progress)
 {
     char expected[80] = RELEASE_HASH;
@@ -501,6 +443,110 @@ bool update_sha256_matches(const char *path, const char *expected, uint64_t limi
     return !same_path(actual, expected);
 }
 
+/* Synthetic operations keep the transaction journal layout used by 1.4.19.
+ * No path or action is taken from a package-supplied script. */
+enum { TF_OPTIONS = MAX_FILES, TF_SAVE, TF_RETIRE, TF_EXTRA = 4 };
+#define TF_APP "switch/tinfoil/tinfoil.nro"
+#define TF_DUP "switch/Tinfoil-Applet/Tinfoil-Applet.nro"
+#define TF_CFG "switch/tinfoil/options.json"
+#define TF_BAK TF_CFG ".indicax-v1.bak"
+#define TF_TMP "switch/tinfoil/db/titles.US.en.json.tmp"
+#define TF_SHA "923473fe6bd0716283f14db6695925ec3ad11abc312ba02f2c53b287e5983438"
+#define TF_INSTALLER "720becfe536bac788a72ea3e1538107ff0e94f90a394ee337d48ad937df9bd6c"
+#define TF_SIZE 22609716U
+#define TF_CRC 0x77c62a8fU
+
+/* Edit only the literal integer values in the original bytes. Re-serializing
+ * a profile can change IDs, precision, escaping or fields unknown to us. */
+static char *tinfoil_profile(const char *path, size_t *length)
+{
+    struct stat st;
+    if (stat(path, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > 32768)
+        return NULL;
+    size_t len = (size_t)st.st_size;
+    char *data = malloc(len + 1);
+    if (!data)
+        return NULL;
+    FILE *file = fopen(path, "rb");
+    bool ok = file && fread(data, 1, len, file) == len && fgetc(file) == EOF && !ferror(file);
+    if (file)
+        fclose(file);
+    data[len] = 0;
+    cJSON *obj = ok && !memchr(data, 0, len) ? cJSON_ParseWithOpts(data, NULL, 1) : NULL;
+    ok = cJSON_IsObject(obj);
+    bool changed = false;
+    const char *keys[] = { "autoUpdate", "downloadIcons" };
+    for (size_t i = 0; ok && i < 2; ++i) {
+        cJSON *item = cJSON_GetObjectItemCaseSensitive(obj, keys[i]);
+        if (!item)
+            continue;
+        char name[32];
+        snprintf(name, sizeof(name), "\"%s\"", keys[i]);
+        char *pos = strstr(data, name);
+        if (!pos || strstr(pos + 1, name) || !cJSON_IsNumber(item) ||
+            (item->valuedouble != 0 && item->valuedouble != 1)) {
+            ok = false;
+            break;
+        }
+        if (!item->valuedouble)
+            continue;
+        pos += strlen(name);
+        pos += strspn(pos, " \t\r\n");
+        if (*pos != ':') { ok = false; break; }
+        ++pos;
+        pos += strspn(pos, " \t\r\n");
+        if (*pos != '1') { ok = false; break; }
+        *pos = '0';
+        cJSON_SetNumberValue(item, 0);
+        changed = true;
+    }
+    cJSON *check = ok && changed ? cJSON_ParseWithOpts(data, NULL, 1) : NULL;
+    ok = check && cJSON_Compare(obj, check, 1);
+    cJSON_Delete(check);
+    cJSON_Delete(obj);
+    if (!ok) {
+        free(data);
+        return NULL;
+    }
+    *length = len;
+    return data;
+}
+
+static void local_entry(Update *u, Entry *entries, const char *path, unsigned action)
+{
+    Entry *e = &entries[u->files++];
+    strcpy(e->path, path);
+    e->index = action;
+    e->had_file = action != TF_SAVE;
+}
+
+static bool plan_tinfoil(Update *u, Entry *entries)
+{
+    char dest[XU_PATH], saved[XU_PATH];
+    if (!join(dest, u->root, TF_CFG) || !join(saved, u->root, TF_BAK))
+        return fail(u, "Caminho do Tinfoil longo demais.");
+    if (file_status(saved) == 0) {
+        size_t len;
+        char *profile = tinfoil_profile(dest, &len);
+        if (profile) {
+            free(profile);
+            if (2 * len > MAX_BYTES - u->bytes)
+                return fail(u, "Sem espaco no limite do pacote.");
+            u->bytes += 2 * len;
+            u->tinfoil_options = true;
+            local_entry(u, entries, TF_CFG, TF_OPTIONS);
+            local_entry(u, entries, TF_BAK, TF_SAVE);
+        }
+    }
+    struct stat st;
+    if (join(dest, u->root, TF_TMP) && !stat(dest, &st) && S_ISREG(st.st_mode) && !st.st_size)
+        local_entry(u, entries, TF_TMP, TF_RETIRE);
+    if (join(dest, u->root, TF_DUP) && file_status(dest) == 1 &&
+        update_sha256_matches(dest, TF_SHA, TF_SIZE, NULL))
+        local_entry(u, entries, TF_DUP, TF_RETIRE);
+    return u->files <= MAX_FILES || fail(u, "Muitos arquivos para o registro de recuperacao.");
+}
+
 static int order(const void *a, const void *b)
 {
     const Entry *x = a, *y = b;
@@ -518,11 +564,14 @@ static bool read_archive(Update *u, mz_zip_archive *zip, Entry **entries, Operat
     unsigned total = mz_zip_reader_get_num_files(zip);
     if (!total || total > MAX_FILES)
         return fail(u, "Quantidade de entradas no ZIP invalida.");
-    *entries = calloc(total, sizeof(**entries));
+    *entries = calloc(total + TF_EXTRA, sizeof(**entries));
     if (!*entries)
         return fail(u, "Memoria insuficiente.");
 
     bool version_found = false, firmware_found = false, bootloader_found = false;
+    IndicaXStatus status = INDICAX_UNKNOWN;
+    bool applet = false;
+    u->tinfoil_options = false;
     u->files = u->unchanged = u->preserved = 0;
     u->bytes = 0;
     for (unsigned i = 0; i < total; ++i) {
@@ -546,6 +595,18 @@ static bool read_archive(Update *u, mz_zip_archive *zip, Entry **entries, Operat
         int old = file_status(dest);
         if (old < 0)
             return fail(u, "Conflito no cartao SD: %.75s", entry->path);
+        /* The private backup is never installed from a ZIP. Only the original
+         * Applet build in the canonical path enables this one-time migration. */
+        if (!same_path(entry->path, TF_BAK))
+            return fail(u, "Backup pessoal do Tinfoil no ZIP.");
+        if (!strcmp(entry->path, TF_APP) && stat.m_uncomp_size == TF_SIZE && stat.m_crc32 == TF_CRC) {
+            if (old && !update_sha256_matches(dest, TF_SHA, TF_SIZE, NULL) &&
+                !update_sha256_matches(dest, TF_INSTALLER, TF_SIZE, NULL)) {
+                ++u->preserved;
+                continue;
+            }
+            applet = true;
+        }
         if ((old && user_settings(entry->path)) || existing_module(u, entry->path)) {
             ++u->preserved;
             continue;
@@ -558,12 +619,12 @@ static bool read_archive(Update *u, mz_zip_archive *zip, Entry **entries, Operat
                 !mz_zip_reader_extract_to_mem(zip, i, u->version, size, 0))
                 return fail(u, "Versao IndicaX invalida.");
             u->version[size] = 0;
-            unsigned incoming[5], current[5];
-            if (memchr(u->version, 0, size) || !parse_package_version(u->version, incoming))
+            unsigned incoming[5];
+            if (memchr(u->version, 0, size) || !indicax_parse(u->version, incoming))
                 return fail(u, "Versao IndicaX invalida.");
-            if (parse_installed_package_version(u->installed, current) &&
-                compare_package_versions(incoming, current) < 0)
-                return fail(u, "Downgrade bloqueado.");
+            status = indicax_status(u->installed, u->version);
+            if (status == INDICAX_OLDER)
+                return fail(u, "O pacote é mais antigo que a versão instalada.");
             u->version[strcspn(u->version, "\r\n")] = 0;
             version_found = true;
         }
@@ -584,10 +645,7 @@ static bool read_archive(Update *u, mz_zip_archive *zip, Entry **entries, Operat
     }
     if (!version_found || !firmware_found || !bootloader_found)
         return fail(u, "Selecione um ZIP completo do IndicaX.");
-    unsigned incoming[5], installed[5];
-    if (parse_package_version(u->version, incoming) &&
-        parse_installed_package_version(u->installed, installed) &&
-        compare_package_versions(incoming, installed) == 0) {
+    if (status == INDICAX_CURRENT) {
         /* Reinstalling the same release is an explicit repair operation. */
         for (unsigned i = 0; i < u->files; ++i) {
             if (!((*entries)[i].index & ENTRY_UNCHANGED))
@@ -602,6 +660,8 @@ static bool read_archive(Update *u, mz_zip_archive *zip, Entry **entries, Operat
         }
         u->unchanged = 0;
     }
+    if (applet && !plan_tinfoil(u, *entries))
+        return false;
     qsort(*entries, u->files, sizeof(**entries), order);
     for (unsigned i = 1; i < u->files; ++i) {
         if (!same_path((*entries)[i-1].path, (*entries)[i].path))
@@ -625,7 +685,12 @@ bool update_open(Update *u, const char *root)
         return false;
     FILE *file = fopen(path, "rb");
     if (file) {
-        if (fgets(u->installed, sizeof(u->installed), file))
+        size_t length = fread(u->installed, 1, sizeof(u->installed), file);
+        unsigned parts[5];
+        if (ferror(file) || length == sizeof(u->installed) ||
+            memchr(u->installed, 0, length) || !indicax_parse(u->installed, parts))
+            u->installed[0] = 0;
+        else
             u->installed[strcspn(u->installed, "\r\n")] = 0;
         fclose(file);
     }
@@ -804,6 +869,25 @@ static bool stage_files(Update *u, mz_zip_archive *zip, const Entry *entries,
         char dest[XU_PATH], stage[XU_PATH], backup[XU_PATH];
         if (!transaction_paths(u, &entries[i], dest, stage, backup) || !parents(stage))
             return fail(u, "Nao foi possivel preparar o cartao SD.");
+        if (entries[i].index >= MAX_FILES) {
+            ++processed;
+            if (entries[i].index == TF_RETIRE)
+                continue;
+            if (entries[i].index == TF_SAVE) {
+                char source[XU_PATH];
+                if (!join(source, u->root, TF_CFG) || !update_copy_file(source, stage, NULL, TF_BAK))
+                    return fail(u, "Falha ao preparar backup do Tinfoil.");
+                continue;
+            }
+            size_t length;
+            char *data = tinfoil_profile(dest, &length);
+            FILE *out = data ? fopen(stage, "wb") : NULL;
+            bool written = out && fwrite(data, 1, length, out) == length;
+            free(data);
+            if (!out || !close_flushed(out) || !written)
+                return fail(u, "Falha ao preparar ajustes do Tinfoil.");
+            continue;
+        }
         FILE *file = fopen(stage, "wb");
         if (!file)
             return fail(u, "Nao foi possivel criar o arquivo temporario.");
@@ -817,6 +901,9 @@ static bool stage_files(Update *u, mz_zip_archive *zip, const Entry *entries,
         bool flushed = close_written(file);
         if (!extracted || !flushed)
             return fail(u, "Falha na leitura ZIP ou escrita no SD: %.70s", entries[i].path);
+        if (!strcmp(entries[i].path, TF_APP) && info.m_uncomp_size == TF_SIZE &&
+            info.m_crc32 == TF_CRC && !update_sha256_matches(stage, TF_SHA, TF_SIZE, NULL))
+            return fail(u, "Tinfoil diferente da compilacao verificada.");
     }
     commit_sd();
     return true;
@@ -914,11 +1001,19 @@ static bool apply_files(Update *u, const Entry *entries,
                 progress("Preparando troca no proximo boot", entries[i].path, ++processed, changed);
             continue;
         }
+        if (entries[i].index == TF_RETIRE) {
+            struct stat st;
+            bool safe = !strcmp(entries[i].path, TF_TMP)
+                      ? !stat(dest, &st) && S_ISREG(st.st_mode) && st.st_size == 0
+                      : !strcmp(entries[i].path, TF_DUP) && update_sha256_matches(dest, TF_SHA, TF_SIZE, NULL);
+            if (!safe)
+                return fail(u, "O arquivo do Tinfoil mudou desde a revisao.");
+        }
         if (entries[i].had_file &&
             (!parents(backup) || !update_move_file(dest, backup, progress, entries[i].path)))
             return fail(u, "Falha ao guardar o arquivo anterior: %.90s (erro %d)",
                         entries[i].path, errno);
-        if (!update_move_file(stage, dest, progress, entries[i].path))
+        if (entries[i].index != TF_RETIRE && !update_move_file(stage, dest, progress, entries[i].path))
             return fail(u, "Falha ao mover o arquivo novo: %.90s (erro %d)",
                         entries[i].path, errno);
         if (progress)
@@ -1181,11 +1276,28 @@ bool update_mark_firmware_pending(Update *u, const char *target)
         remove(path);
         return fail(u, "Nao foi possivel salvar o registro do firmware preparado.");
     }
-    commit_sd();
+    if (R_FAILED(fsdevCommitDevice("sdmc"))) {
+        remove(path);
+        fsdevCommitDevice("sdmc");
+        return fail(u, "Nao foi possivel sincronizar o registro do firmware no microSD.");
+    }
     return true;
 #else
     (void)target;
     return fail(u, "O registro de firmware so esta disponivel no console.");
+#endif
+}
+
+bool update_cancel_firmware_pending(Update *u)
+{
+    char path[XU_PATH];
+    if (!join(path, u->data, "firmware-pending") ||
+        (remove(path) != 0 && errno != ENOENT))
+        return false;
+#ifdef __SWITCH__
+    return R_SUCCEEDED(fsdevCommitDevice("sdmc"));
+#else
+    return true;
 #endif
 }
 

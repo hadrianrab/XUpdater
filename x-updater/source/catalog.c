@@ -1,4 +1,5 @@
 #include "catalog.h"
+#include "indicax.h"
 #include "content_install.h"
 #include "cJSON.h"
 #include "miniz.h"
@@ -34,7 +35,7 @@ static const unsigned char built_in_catalog[] = {
 };
 
 static const char *titles[] = {
-    "Baixar Atmosphere (IndicaX)", "Baixar firmware",
+    "Baixar Atmosphère (IndicaX)", "Baixar firmware",
     "Baixar modificacoes", "Baixar traducoes", "Atualizar X Updater"
 };
 static const char *config_keys[] = { "indicax=", "firmware=", "modificacoes=", "traducoes=" };
@@ -113,58 +114,6 @@ static bool version_is_higher(const char *tag, const char *reference)
     for (unsigned i = 0; i < 3; ++i)
         if (incoming[i] != installed[i])
             return incoming[i] > installed[i];
-    return false;
-}
-
-static bool parse_indicax_version(const char *text, unsigned version[5])
-{
-    memset(version, 0, 5 * sizeof(*version));
-    for (unsigned i = 0; i < 3; ++i) {
-        unsigned digits = 0, value = 0;
-        while (*text >= '0' && *text <= '9') {
-            if (++digits > 5)
-                return false;
-            value = value * 10 + (unsigned)(*text++ - '0');
-        }
-        if (!digits || (i < 2 && *text++ != '.'))
-            return false;
-        version[i] = value;
-    }
-    if (!*text)
-        return true;
-    if (*text++ != '.')
-        return false;
-    unsigned digits = 0;
-    while (*text >= '0' && *text <= '9') {
-        if (++digits > 5)
-            return false;
-        version[3] = version[3] * 10 + (unsigned)(*text++ - '0');
-    }
-    if (!digits)
-        return false;
-    if (!*text)
-        return true;
-    if (*text++ != '-')
-        return false;
-    digits = 0;
-    while (*text >= '0' && *text <= '9') {
-        if (++digits > 5)
-            return false;
-        version[4] = version[4] * 10 + (unsigned)(*text++ - '0');
-    }
-    while (*text == '\r' || *text == '\n')
-        ++text;
-    return digits && !*text;
-}
-
-static bool indicax_version_is_higher(const char *candidate, const char *current)
-{
-    unsigned left[5], right[5];
-    if (!parse_indicax_version(candidate, left) || !parse_indicax_version(current, right))
-        return false;
-    for (unsigned i = 0; i < 5; ++i)
-        if (left[i] != right[i])
-            return left[i] > right[i];
     return false;
 }
 
@@ -248,6 +197,16 @@ static bool valid_repo(const char *repo)
     return true;
 }
 
+static bool app_path(char out[XU_PATH], const Update *u, const char *name)
+{
+    size_t base = strlen(u->data), leaf = strlen(name);
+    if (base + 1 + leaf >= XU_PATH) return false;
+    memcpy(out, u->data, base);
+    out[base] = '/';
+    memcpy(out + base + 1, name, leaf + 1);
+    return true;
+}
+
 static bool configured_repo(Update *u, Channel channel, char out[100], char curated[100])
 {
     strcpy(out, default_repos[channel]);
@@ -256,7 +215,8 @@ static bool configured_repo(Update *u, Channel channel, char out[100], char cura
     if (channel == CAT_APP)
         return true;
     char path[XU_PATH], line[256];
-    snprintf(path, sizeof(path), "%s/repos.ini", u->data);
+    if (!app_path(path, u, "repos.ini"))
+        return fail(u, "Caminho do aplicativo muito longo.");
     FILE *file = fopen(path, "rb");
     if (!file)
         return errno == ENOENT || fail(u, "Nao foi possivel abrir repos.ini.");
@@ -465,7 +425,7 @@ static void add_release(Catalog *list, Channel channel, const char *prefix, cons
             memcpy(asset->release, name + strlen("IndicaX-"), package_version_length);
             asset->release[package_version_length] = 0;
             unsigned version[5];
-            if (!parse_indicax_version(asset->release, version))
+            if (!indicax_parse(asset->release, version))
                 continue;
         } else {
             strcpy(asset->release, *tag == 'v' &&
@@ -519,7 +479,7 @@ bool catalog_parse(Catalog *list, Channel channel, const char *repo, const char 
     if (channel == CAT_INDICAX && list->count > 1) {
         unsigned best = 0;
         for (unsigned i = 1; i < list->count; ++i)
-            if (indicax_version_is_higher(list->assets[i].release, list->assets[best].release))
+            if (indicax_status(list->assets[best].release, list->assets[i].release) == INDICAX_UPDATE)
                 best = i;
         list->assets[0] = list->assets[best];
         list->count = 1;
@@ -573,7 +533,8 @@ bool catalog_load(Update *u, Catalog *list, Channel channel, unsigned page)
     if ((channel == CAT_MODS || channel == CAT_TRANSLATIONS) && !strcmp(list->repo, APP_REPO)) {
         if (*curated) {
             snprintf(url, sizeof(url), "https://raw.githubusercontent.com/%s/main/catalogo.json", curated);
-            snprintf(path, sizeof(path), "%s/catalogo-remoto.tmp", u->data);
+            if (!app_path(path, u, "catalogo-remoto.tmp"))
+                return fail(u, "Caminho do aplicativo muito longo.");
             if (!strcmp(cached_curated_repo, curated) ||
                 https_download(url, path, METADATA_LIMIT, NULL, u->error, sizeof(u->error), NULL)) {
                 char *json = read_catalog_file(path);
@@ -588,7 +549,8 @@ bool catalog_load(Update *u, Catalog *list, Channel channel, unsigned page)
                 remove(path);
             }
         }
-        snprintf(path, sizeof(path), "%s/catalogo.json", u->data);
+        if (!app_path(path, u, "catalogo.json"))
+            return fail(u, "Caminho do aplicativo muito longo.");
         char *json = read_catalog_file(path);
         bool local = json && catalog_parse_curated(list, channel, page, json);
         free(json);
@@ -618,7 +580,8 @@ bool catalog_load(Update *u, Catalog *list, Channel channel, unsigned page)
     } else {
         strcpy(tail, channel == CAT_MODS ? "/tags/modificacoes" : "/tags/traducoes");
     }
-    snprintf(path, sizeof(path), "%s/catalogo.tmp", u->data);
+    if (!app_path(path, u, "catalogo.tmp"))
+        return fail(u, "Caminho do aplicativo muito longo.");
     const char *configured = list->repo;
     const char *fallback = default_repos[channel];
     for (unsigned attempt = 0; attempt < 2; ++attempt) {
@@ -641,7 +604,8 @@ bool catalog_load(Update *u, Catalog *list, Channel channel, unsigned page)
         free(json);
         remove(path);
         if (ok && (list->count || channel == CAT_APP)) {
-            strcpy(list->repo, repo);
+            if (repo != list->repo)
+                strcpy(list->repo, repo);
             return true;
         }
         if (attempt == 0 && page == 1 && strcmp(configured, fallback))
@@ -702,16 +666,6 @@ static bool valid_app(const char *path, const Asset *asset)
          memchr(version, 0, sizeof(version)) && !strcmp((const char *)version, asset->release);
     fclose(file);
     return ok;
-}
-
-static bool app_path(char out[XU_PATH], const Update *u, const char *name)
-{
-    size_t base = strlen(u->data), leaf = strlen(name);
-    if (base + 1 + leaf >= XU_PATH) return false;
-    memcpy(out, u->data, base);
-    out[base] = '/';
-    memcpy(out + base + 1, name, leaf + 1);
-    return true;
 }
 
 static bool install_app(Update *u, const char *temporary, const Asset *asset)
@@ -905,19 +859,21 @@ bool catalog_download(Update *u, Channel channel, const Asset *asset, char resul
     }
     char directory[XU_PATH], temporary[XU_PATH];
     if (channel == CAT_APP) {
-        snprintf(temporary, sizeof(temporary), "%s/x-updater.nro.part", u->data);
+        if (!app_path(temporary, u, "x-updater.nro.part"))
+            return fail(u, "Caminho do aplicativo muito longo.");
     } else {
-        snprintf(directory, sizeof(directory), "%s/downloads", u->data);
-        if (!make_directory(directory))
+        if (!app_path(directory, u, "downloads") || !make_directory(directory))
             return fail(u, "Nao foi possivel criar a pasta de downloads.");
-        snprintf(directory, sizeof(directory), "%s/downloads/%s", u->data, folders[channel]);
-        if (!make_directory(directory))
+        int n = snprintf(directory, sizeof(directory), "%s/downloads/%s", u->data, folders[channel]);
+        if (n < 0 || n >= (int)sizeof(directory) || !make_directory(directory))
             return fail(u, "Nao foi possivel criar a pasta do canal.");
-        snprintf(directory, sizeof(directory), "%s/downloads/%s/%s", u->data, folders[channel], asset->release);
-        if (!make_directory(directory))
+        n = snprintf(directory, sizeof(directory), "%s/downloads/%s/%s", u->data, folders[channel], asset->release);
+        if (n < 0 || n >= (int)sizeof(directory) || !make_directory(directory))
             return fail(u, "Nao foi possivel criar a pasta da release.");
-        snprintf(result, XU_PATH, "%s/%s", directory, asset->name);
-        int n = snprintf(temporary, sizeof(temporary), "%s/%s.part", directory, asset->name);
+        n = snprintf(result, XU_PATH, "%s/%s", directory, asset->name);
+        if (n < 0 || n >= XU_PATH)
+            return fail(u, "Caminho de download muito longo.");
+        n = snprintf(temporary, sizeof(temporary), "%s.part", result);
         if (n < 0 || n >= (int)sizeof(temporary))
             return fail(u, "Caminho temporario muito longo.");
         if (channel != CAT_FIRMWARE && regular_file_size(result, asset->size) &&
@@ -965,7 +921,7 @@ bool catalog_download(Update *u, Channel channel, const Asset *asset, char resul
         if (channel != CAT_FIRMWARE)
             remove(result);
     }
-    if (channel == CAT_FIRMWARE) {
+    if (channel == CAT_FIRMWARE || channel == CAT_INDICAX) {
         struct stat partial = {0};
         uint64_t downloaded = !stat(temporary, &partial) && partial.st_size > 0 ?
                               (uint64_t)partial.st_size : 0;
@@ -974,10 +930,13 @@ bool catalog_download(Update *u, Channel channel, const Asset *asset, char resul
         uint64_t free_bytes = 0;
         if (!update_free_space(&free_bytes))
             return fail(u, "Nao foi possivel consultar o espaco livre no microSD.");
-        uint64_t required = (uint64_t)asset->size * 2 + 16U * 1024U * 1024U - downloaded;
+        /* The ZIP may be partially downloaded. Installation checks its own staging space. */
+        uint64_t required = (uint64_t)asset->size - downloaded;
+        if (channel == CAT_FIRMWARE)
+            required += (uint64_t)asset->size + 16U * 1024U * 1024U;
         if (free_bytes < required) {
             snprintf(u->error, sizeof(u->error),
-                     "Espaco insuficiente: precisa de ~%llu MiB; livres: %llu MiB.",
+                     "Espaço insuficiente. São necessários %llu MiB e há %llu MiB livres.",
                      (unsigned long long)((required + 1048575) / 1048576),
                      (unsigned long long)(free_bytes / 1048576));
             return false;

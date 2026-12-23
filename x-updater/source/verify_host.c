@@ -6,9 +6,9 @@
 static void interrupt_when_applying(const char *phase, const char *item,
                                     uint64_t step, uint64_t total)
 {
-    (void)item;
     (void)total;
-    if (!strcmp(phase, "Aplicando arquivos") && step == 18)
+    const char *target = getenv("XU_TEST_INTERRUPT_AFTER");
+    if (!strcmp(phase, "Aplicando arquivos") && (target ? !strcmp(item, target) : step == 18))
         exit(7);
 }
 
@@ -25,6 +25,8 @@ int main(int argc, char **argv)
         if (ok)
             printf("version=%s files=%u preserved=%u bytes=%llu\n", update.version, update.files,
                    update.preserved, (unsigned long long)update.bytes);
+        if (ok && update.tinfoil_options)
+            puts("tinfoil=backup");
     } else if (!strcmp(argv[1], "recover")) {
         ok = update_recover(&update, NULL);
     } else if (!strcmp(argv[1], "install")) {
