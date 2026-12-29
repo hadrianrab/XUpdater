@@ -2,11 +2,13 @@
 
 Homebrew para Nintendo Switch que consulta releases do Atmosphère e firmware, atualiza o pacote IndicaX e instala traduções e modificações no microSD.
 
-## Versão 1.4.23
+## Versão 1.4.24
+
+O IndicaX 1.23.6.0-4 inclui a base de títulos US/en do Tinfoil Installer 23.0 R6. O X Updater verifica o SHA-256 e só instala a base se o arquivo estiver ausente ou vazio. Uma base com conteúdo é preservada, inclusive em reinstalações. O arquivo não inclui um cache de capas.
 
 Na revisão do IndicaX, **A** instala diretamente com a limpeza de executáveis órfãos e módulos obsoletos de origem confirmada. **X** abre as opções de limpeza e mostra a estimativa de espaço por categoria. Arquivos personalizados e módulos do usuário são preservados. Os caches do Tinfoil e do Xfoil têm opções independentes e começam desativados. As escolhas valem apenas para a instalação atual.
 
-A revisão do IndicaX informa se vai adicionar o Tinfoil Installer, substituir o Applet conhecido ou preservar o NRO. Lojas, preferências e backups permanecem no cartão. O IndicaX 1.23.6.0-3 inclui o Installer 23.0 R6. O atualizador não altera o aplicativo já instalado no HOME.
+A revisão do IndicaX informa se vai adicionar o Tinfoil Installer, substituir o Applet conhecido ou preservar o NRO. Lojas, preferências e backups permanecem no cartão. O IndicaX 1.23.6.0-4 inclui o Installer 23.0 R6. O atualizador não altera o aplicativo já instalado no HOME.
 
 O Sphaira e o DBI são atualizados junto com o plugin de vídeo e a tradução, respectivamente. Uma cópia personalizada de um desses arquivos preserva o conjunto correspondente.
 
@@ -19,8 +21,8 @@ Reinstalar a mesma versão substitui os arquivos gerenciados do pacote para perm
 ## Arquivos para download
 
 - `x-updater.nro` — aplicativo para instalação manual.
-- `X-Updater-1.4.23.zip` — pacote para a instalação inicial no microSD.
-- `X-Updater-1.4.23-source.zip` — código-fonte e licenças.
+- `X-Updater-1.4.24.zip` — pacote para a instalação inicial no microSD.
+- `X-Updater-1.4.24-source.zip` — código-fonte e licenças.
 
 A release inclui um arquivo `.sha256` para cada download acima. O pacote completo está na [release mais recente do IndicaX](https://github.com/hadrianrab/IndicaX/releases/latest).
 

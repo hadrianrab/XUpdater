@@ -21,7 +21,7 @@ typedef struct {
 
 typedef struct {
     CleanupGroup cleanup[CLEAN_COUNT];
-    bool cleanup_reviewed, inventory_valid;
+    bool cleanup_reviewed, inventory_valid, seed_titles;
     char root[XU_PATH];
     char data[XU_PATH];
     char package[XU_PATH];

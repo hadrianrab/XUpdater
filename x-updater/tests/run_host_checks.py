@@ -219,6 +219,7 @@ def check_tinfoil_profile(update_tool: Path, temporary: Path) -> None:
             path.write_bytes(data)
             archive.writestr("switch/" + name, b"legacy package")
         archive.writestr("switch/TINFOIL/extra.db", b"unwanted import")
+        archive.writestr("switch/tinfoil/db/titles.US.en.json", b"invalid or old database")
         archive.writestr("switch/tinfoil/LEIA-ME.txt", b"new instructions")
     package.with_suffix(".sha256").write_text(hashlib.sha256(package.read_bytes()).hexdigest() + "\n")
     if "tinfoil=preserve" not in run([str(update_tool), "inspect", str(root)]):
@@ -227,6 +228,8 @@ def check_tinfoil_profile(update_tool: Path, temporary: Path) -> None:
     for name, data in profile.items():
         if (root / "switch" / name).read_bytes() != data:
             raise AssertionError(f"changed user file: {name}")
+    if (root / "switch/tinfoil/db/titles.US.en.json").exists():
+        raise AssertionError("imported an unrecognized database seed")
     if (root / "switch/TINFOIL/extra.db").exists():
         raise AssertionError("imported a legacy Tinfoil database")
     if (root / "switch/tinfoil/LEIA-ME.txt").read_bytes() != b"new instructions":

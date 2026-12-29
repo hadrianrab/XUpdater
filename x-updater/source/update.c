@@ -330,8 +330,21 @@ static bool managed(const char *path)
            !strcmp(path, VERSION_FILE);
 }
 
+#define TF_TITLES "switch/tinfoil/db/titles.US.en.json"
+#define TF_TITLES_SIZE 11137088U
+#define TF_TITLES_CRC 0x85f0d156U
+#define TF_TITLES_SHA "6fbebe44f2b55990aa22bf36389be06480286c3d3dd00822683fd4bfc73efd21"
+
+static bool empty_regular_file(const char *path)
+{
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode) && st.st_size == 0;
+}
+
 static bool user_settings(const char *path)
 {
+    /* Only preserve_tinfoil may accept this exact seed for an empty file. */
+    if (!same_path(path, TF_TITLES)) return false;
     /* Managed Sphaira binary. protect_existing checks its whole bundle. */
     if (!same_path(path, "config/sphaira/plugins/video.plugin")) return false;
     const char *extension = strrchr(path, '.');
@@ -478,6 +491,14 @@ static bool preserve_tinfoil(Update *u, const char *path, const char *dest, int 
         return true;
     if (!below(path, "switch/tinfoil/"))
         return false;
+    if (!same_path(path, TF_TITLES)) {
+        /* This file has a .json extension but contains a binary Tinfoil database. */
+        if (info->m_uncomp_size != TF_TITLES_SIZE || info->m_crc32 != TF_TITLES_CRC ||
+            (old && !empty_regular_file(dest)))
+            return true;
+        u->seed_titles = true;
+        return false;
+    }
     if (same_path(path, TF_APP)) {
         if (!same_path(path, "switch/tinfoil/LEIA-ME.txt"))
             return false;
@@ -531,6 +552,7 @@ static bool read_archive(Update *u, mz_zip_archive *zip, Entry **entries,
     check_inventory(u, plan, progress);
     bool version_found = false, firmware_found = false, bootloader_found = false;
     IndicaXStatus status = INDICAX_UNKNOWN;
+    u->seed_titles = false;
     u->tinfoil = TF_NONE;
     u->files = u->unchanged = u->preserved = 0;
     u->bytes = 0;
@@ -883,6 +905,9 @@ static bool stage_files(Update *u, mz_zip_archive *zip, Entry *entries,
         bool flushed = close_written(file);
         if (!extracted || !flushed)
             return fail(u, "Falha na leitura ZIP ou escrita no SD: %.70s", entries[i].path);
+        if (!same_path(entries[i].path, TF_TITLES) &&
+            !update_sha256_matches(stage, TF_TITLES_SHA, TF_TITLES_SIZE, NULL))
+            return fail(u, "A base de titulos do Tinfoil nao corresponde a base verificada.");
         if (!same_path(entries[i].path, TF_APP) &&
             !update_sha256_matches(stage, TF_INSTALLER_SHA, TF_INSTALLER_SIZE, NULL))
             return fail(u, "Tinfoil diferente da compilacao verificada.");
@@ -994,6 +1019,9 @@ static bool apply_files(Update *u, const Entry *entries,
                 progress("Aplicando arquivos", entries[i].path, ++processed, changed);
             continue;
         }
+        if (entries[i].had_file && !same_path(entries[i].path, TF_TITLES) &&
+            !empty_regular_file(dest))
+            return fail(u, "A base de titulos do Tinfoil mudou desde a revisao.");
         if (entries[i].had_file && !same_path(entries[i].path, TF_APP) &&
             !update_sha256_matches(dest, TF_APPLET_SHA, TF_APPLET_SIZE, NULL))
             return fail(u, "O arquivo do Tinfoil mudou desde a revisao.");

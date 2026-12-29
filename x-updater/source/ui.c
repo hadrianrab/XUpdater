@@ -663,7 +663,10 @@ static void details(Surface s, const UiView *v)
         else
             info(s, 413, "Arquivos já iguais ignorados", value);
         snprintf(value, sizeof(value), "%u", v->update->preserved);
-        info(s, 461, "Configurações preservadas", value);
+        if (v->update->seed_titles)
+            info(s, 461, "Base de títulos do Tinfoil", "Instalar cópia oficial");
+        else
+            info(s, 461, "Configurações preservadas", value);
         snprintf(value, sizeof(value), "Cerca de %llu MiB",
                  (unsigned long long)((v->update->bytes + 1048575) / 1048576));
         info(s, 509, "Espaço temporário", value);

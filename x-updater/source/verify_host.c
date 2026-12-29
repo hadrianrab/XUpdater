@@ -41,6 +41,8 @@ int main(int argc, char **argv)
             for (unsigned i = 0; i < CLEAN_COUNT; ++i)
                 printf("cleanup[%u]=%d files=%u bytes=%llu\n", i, update.cleanup[i].enabled,
                        update.cleanup[i].count, (unsigned long long)update.cleanup[i].bytes);
+        if (ok && update.seed_titles)
+            puts("tinfoil_titles=seed");
         if (ok && update.tinfoil != TF_NONE)
             printf("tinfoil=%s\n", update.tinfoil == TF_ADD ? "installer" :
                    update.tinfoil == TF_REPLACE_APPLET ? "replace-applet" : "preserve");
