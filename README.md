@@ -2,11 +2,15 @@
 
 Homebrew para Nintendo Switch que consulta releases do Atmosphère e firmware, atualiza o pacote IndicaX e instala traduções e modificações no microSD.
 
-## Versão publicada
+## Versão 1.4.23
 
-**1.4.21** inclui o ajuste do Tinfoil no fluxo de instalação do IndicaX. A tela de revisão avisa sobre a pausa da atualização automática e do download de ícones quando o perfil permite a mudança. O usuário pode recuperar o perfil pelo backup. A versão também compara a versão do IndicaX no cartão com a última versão estável disponível em **Atmosphère**. O aplicativo distingue atualização recomendada, reinstalação opcional, versão local mais nova e versão desconhecida. Pressione **Y** para consultar novamente. Veja o [guia do aplicativo](x-updater/LEIA-ME.md).
+Na revisão do IndicaX, **A** instala diretamente com a limpeza de executáveis órfãos e módulos obsoletos de origem confirmada. **X** abre as opções de limpeza e mostra a estimativa de espaço por categoria. Arquivos personalizados e módulos do usuário são preservados. Os caches do Tinfoil e do Xfoil têm opções independentes e começam desativados. As escolhas valem apenas para a instalação atual.
 
-[Baixar a versão mais recente](https://github.com/hadrianrab/XUpdater/releases/latest). Para migrar as preferências do Tinfoil, atualize o X Updater antes de aplicar o IndicaX. A abertura com Wi-Fi foi validada em um console. O Tinfoil ainda pode fechar ao iniciar downloads da loja Xfoil.
+A revisão do IndicaX informa se vai adicionar o Tinfoil Installer, substituir o Applet conhecido ou preservar o NRO. Lojas, preferências e backups permanecem no cartão. O IndicaX 1.23.6.0-3 inclui o Installer 23.0 R6. O atualizador não altera o aplicativo já instalado no HOME.
+
+O Sphaira e o DBI são atualizados junto com o plugin de vídeo e a tradução, respectivamente. Uma cópia personalizada de um desses arquivos preserva o conjunto correspondente.
+
+A opção **Atmosphère** distingue atualização recomendada, reinstalação opcional, versão local mais nova e versão desconhecida. Pressione **Y** para consultar novamente. Veja o [guia do aplicativo](x-updater/LEIA-ME.md) e as [versões publicadas](https://github.com/hadrianrab/XUpdater/releases).
 
 A tela inicial mostra o pacote instalado, o firmware atual, a versão do Atmosphère, o limite de firmware e o espaço livre. O catálogo do IndicaX seleciona a maior versão estável publicada, considerando também o número da revisão.
 
@@ -15,8 +19,8 @@ Reinstalar a mesma versão substitui os arquivos gerenciados do pacote para perm
 ## Arquivos para download
 
 - `x-updater.nro` — aplicativo para instalação manual.
-- `X-Updater-1.4.21.zip` — pacote para a instalação inicial no microSD.
-- `X-Updater-1.4.21-source.zip` — código-fonte e licenças.
+- `X-Updater-1.4.23.zip` — pacote para a instalação inicial no microSD.
+- `X-Updater-1.4.23-source.zip` — código-fonte e licenças.
 
 A release inclui um arquivo `.sha256` para cada download acima. O pacote completo está na [release mais recente do IndicaX](https://github.com/hadrianrab/IndicaX/releases/latest).
 

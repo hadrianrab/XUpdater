@@ -343,9 +343,15 @@ static void frame(Surface s, const UiView *v)
                 hint(s, &x, "A", "Baixar e instalar", true);
             hint(s, &x, "B", "Voltar", false);
             break;
+        case UI_CLEANUP:
+            hint(s, &x, "A", "Ativar ou desativar", true);
+            hint(s, &x, "↑ ↓", "Selecionar", false);
+            hint(s, &x, "B", "Voltar à revisão", false);
+            break;
         case UI_REVIEW:
             hint(s, &x, "A", indicax_status(installed, v->update->version) == INDICAX_CURRENT ?
                              "Reinstalar" : "Instalar", true);
+            hint(s, &x, "X", "Opções de limpeza", false);
             hint(s, &x, "B", "Cancelar", false);
             break;
         case UI_APP_UPDATE:
@@ -573,6 +579,53 @@ static void format_eta(char *out, size_t capacity, uint64_t remaining, uint64_t 
                  (unsigned long long)minutes, (unsigned long long)secs);
 }
 
+static void cleanup_total(Surface s, const Update *u)
+{
+    unsigned count = 0;
+    uint64_t bytes = 0;
+    for (unsigned i = 0; i < CLEAN_COUNT; ++i) {
+        if (!u->cleanup[i].enabled) continue;
+        count += u->cleanup[i].count;
+        bytes += u->cleanup[i].bytes;
+    }
+    char amount[32], value[72];
+    format_mib(amount, sizeof(amount), bytes);
+    snprintf(value, sizeof(value), "%u arquivo%s  /  %s", count, count == 1 ? "" : "s", amount);
+    info(s, 515, "Limpeza selecionada", value);
+}
+
+static void cleanup_options(Surface s, const UiView *v)
+{
+    static const char *labels[] = {
+        "Aplicativos e overlays órfãos", "Módulos obsoletos do pacote",
+        "Cache de ícones do Tinfoil", "Cache de catálogos do Xfoil"
+    };
+    static const char *notes[] = {
+        "Somente executáveis originais que saíram do pacote.",
+        "Módulos personalizados ou de origem incerta serão mantidos.",
+        "Inclui o arquivo temporário de títulos. As lojas e opções serão mantidas.",
+        "Os catálogos precisarão ser baixados novamente. As fontes serão mantidas."
+    };
+    for (unsigned i = 0; i < CLEAN_COUNT; ++i) {
+        const CleanupGroup *g = &v->update->cleanup[i];
+        int y = 268 + 50 * i;
+        bool focus = v->cleanup_row == i;
+        if (focus) box(s, 161, y, 958, 46, selected_edge, selected_bg);
+        text(s, 177, y + 10, 465, BODY, focus ? amber : white, labels[i]);
+        char amount[32], value[72];
+        format_mib(amount, sizeof(amount), g->bytes);
+        snprintf(value, sizeof(value), "%u arq.  /  %s", g->count, amount);
+        right_text(s, 924, y + 10, 278, BODY, muted, value);
+        right_text(s, 1101, y + 10, 170, BODY, g->enabled ? amber : muted,
+                   g->enabled ? "Ativada" : "Desativada");
+    }
+    const char *note = !v->update->inventory_valid && v->cleanup_row <= CLEAN_MODULES ?
+        "Origem do pacote anterior não confirmada. Aplicativos e módulos serão mantidos." :
+        notes[v->cleanup_row];
+    text(s, 166, 478, 948, SMALL, muted, note);
+    cleanup_total(s, v->update);
+}
+
 static void details(Surface s, const UiView *v)
 {
     box(s, 129, 148, 1022, 436, border, panel);
@@ -592,6 +645,8 @@ static void details(Surface s, const UiView *v)
         snprintf(folder, sizeof(folder), "/firmware/%s", v->catalog->assets[v->selected].release);
         info(s, 449, "Destino do firmware", folder);
         info(s, 506, "Instalação", "A abre o Daybreak");
+    } else if (v->screen == UI_CLEANUP) {
+        cleanup_options(s, v);
     } else if (v->screen == UI_REVIEW) {
         char value[64];
         info(s, 269, "IndicaX no microSD", *v->update->installed ? v->update->installed : "Não identificado");
@@ -599,8 +654,12 @@ static void details(Surface s, const UiView *v)
         snprintf(value, sizeof(value), "%u", v->update->files - v->update->unchanged);
         info(s, 365, "Alterações no cartão", value);
         snprintf(value, sizeof(value), "%u", v->update->unchanged);
-        if (v->update->tinfoil_options)
-            info(s, 413, "Tinfoil • pausar com backup", "Autoatualização e ícones");
+        if (v->update->tinfoil == TF_REPLACE_APPLET)
+            info(s, 413, "Perfil do Tinfoil preservado", "Applet para Installer");
+        else if (v->update->tinfoil == TF_ADD)
+            info(s, 413, "Tinfoil Installer", "Abrir uma vez pelo menu");
+        else if (v->update->tinfoil == TF_KEEP)
+            info(s, 413, "Tinfoil", "NRO e perfil preservados");
         else
             info(s, 413, "Arquivos já iguais ignorados", value);
         snprintf(value, sizeof(value), "%u", v->update->preserved);

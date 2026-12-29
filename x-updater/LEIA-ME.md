@@ -1,4 +1,4 @@
-# X Updater 1.4.21
+# X Updater 1.4.23
 
 Extraia o ZIP na raiz do microSD. Abra **X Updater** pelo Homebrew Menu. O caminho padrão é `switch/x-updater/x-updater.nro`.
 
@@ -14,11 +14,38 @@ Abra **Atmosphère** para comparar a versão do pacote registrada em `indicax.tx
 
 Use **Y** para consultar novamente e **B** para voltar. Antes de um novo download, o aplicativo verifica o espaço para a parte restante do ZIP. A instalação verifica separadamente o espaço para extrair os arquivos e manter o backup.
 
-## Ajuste do Tinfoil no IndicaX
+## Limpeza do IndicaX
 
-A versão 1.4.21 reconhece o Applet oficial 20.0 v2 no caminho `switch/tinfoil/tinfoil.nro`. A revisão do pacote avisa quando a atualização automática e o download de ícones serão pausados. Só os valores numéricos existentes em `options.json` são ajustados. O original fica em `options.json.indicax-v1.bak` na mesma pasta. Enquanto o backup existir, uma reinstalação respeitará as preferências posteriores. Se ainda não houver perfil, o Tinfoil poderá criar o próprio arquivo.
+Na revisão do pacote, pressione **A** para instalar diretamente. A instalação padrão remove os aplicativos e overlays órfãos e os módulos obsoletos identificados como originais do IndicaX. Os caches do Tinfoil e do Xfoil ficam intactos.
 
-A limpeza só retira a antiga cópia do Applet se ela for idêntica e o arquivo temporário de títulos se estiver vazio. Configurações não reconhecidas, outro executável personalizado e os cadastros de fontes são preservados. A recuperação de instalação interrompida inclui essas mudanças. Para testar, ative o modo avião, segure R ao abrir um jogo e escolha **Tinfoil** pelo Sphaira. Em um console, o Tinfoil abriu com Wi-Fi mesmo após reiniciar. Ainda há relatos de fechamento ao iniciar downloads da loja Xfoil.
+Pressione **X** se quiser consultar a quantidade de arquivos por categoria, ver o espaço estimado ou alterar as opções de limpeza. Use **↑** ou **↓** para navegar, **A** para ativar ou desativar a categoria e **B** para voltar à revisão mantendo as escolhas. A limpeza só começa quando você confirma a instalação com **A** na revisão. Para cancelar a atualização, pressione **B** na revisão.
+
+| Categoria | Padrão por atualização | Alcance |
+|---|---|---|
+| Aplicativos e overlays órfãos | Ativada | Executáveis NRO e OVL originais do IndicaX que saíram do pacote |
+| Módulos obsoletos | Ativada | Arquivos originais de módulos retirados do pacote, sem personalizações detectadas |
+| Cache do Tinfoil | Desativada | Apenas `switch/tinfoil/icons.db` e `switch/tinfoil/db/titles.US.en.json.tmp` |
+| Cache do Xfoil | Desativada | Apenas os arquivos `catalog-cache-1.json` a `catalog-cache-4.json` em `switch/xfoil` |
+
+As escolhas valem para esta instalação. Limpar os catálogos exige baixá-los de novo. Fontes, preferências, downloads, jogos, backups, perfis e arquivos do macOS ficam fora dessas categorias. O tamanho indicado soma os arquivos selecionados. O espaço real disponível também depende do tamanho dos arquivos novos e dos temporários da atualização.
+
+O X Updater compara o pacote recebido com o inventário de arquivos gerenciados em `switch/x-updater/indicax.inventory`. Na primeira atualização sem inventário, ele reconhece o IndicaX 1.23.5.0-16, 1.23.5.0-17 e 1.23.6.0-1 a -3 por versão e SHA-256 do `atmosphere/package3`. Se a versão, a base ou o inventário não puderem ser confirmados, ele mantém os aplicativos e módulos existentes durante a limpeza. A atualização do sistema ainda pode substituir o Atmosphère.
+
+O atualizador confere o SHA-256 dos executáveis antes de removê-los. Um módulo com executável desconhecido, arquivo modificado ou conteúdo adicional fica fora da remoção. Durante a instalação, os arquivos selecionados são movidos para a área de recuperação. Se houver interrupção, use a opção de restauração ao reabrir o aplicativo. A cópia temporária é descartada ao concluir a transação.
+
+## Aplicativos com arquivos associados
+
+O DBI e a tradução PT-BR são atualizados juntos, assim como as duas cópias do Sphaira e o plugin de vídeo. Se um arquivo existente de um desses conjuntos não corresponder ao inventário, o atualizador preserva o conjunto. As configurações pessoais e o estado de inicialização do sys-con permanecem no cartão.
+
+## Tinfoil Installer e perfil
+
+Com o IndicaX 1.23.6.0-3, a revisão mostra como o pacote vai tratar o Tinfoil. O X Updater adiciona o Installer quando falta o NRO principal ou substitui o Applet conhecido do IndicaX 1.23.6.0-2 após conferir o SHA-256. Mantém o Installer já presente e qualquer outro NRO personalizado. Pacotes antigos não podem recolocar o Applet pelo X Updater 1.4.23.
+
+O perfil mantém as lojas, as preferências de ícones e atualização automática, as bases e os backups. A limpeza de cache exige seleção explícita. O aplicativo não restaura opções alteradas nas versões anteriores. Se a revisão anunciar uma substituição, ela afeta o NRO do cartão. O aplicativo já instalado no HOME permanece separado.
+
+Se já existe um ícone funcional, abra-o diretamente. Caso contrário, execute o Installer uma vez e volte ao HOME. O IndicaX 1.23.6.0-3 distribui o Installer 23.0 R6. A versão do instalador e a do aplicativo instalado podem ser diferentes. Não ignore alertas de integridade.
+
+A atualização completa do IndicaX inclui o Atmosphère oficial. Em um cartão com o Atmosphère-CNX, ela muda também o ambiente de execução. Use outro cartão para validar essa combinação antes de substituir um ambiente funcional.
 
 ## Status do console
 
@@ -40,7 +67,7 @@ Downloads parciais interrompidos são mantidos para retomada por até 24 horas. 
 
 Em **Modificações** ou **Traduções**, pressione **A** para ver o autor, as instruções e a fonte. Quando houver download direto, pressione **A** novamente para baixar o arquivo. O aplicativo confere o SHA-256 e salva o patch para instalação manual. Nos demais itens, a página indicada reúne o download e as instruções. As traduções aparecem em uma única lista; modificações podem ter páginas.
 
-Ao reinstalar a mesma versão, todos os arquivos gerenciados do pacote são substituídos para reparar falhas; configurações pessoais e dados preservados permanecem intactos. Atualizações para uma versão mais nova continuam gravando apenas os arquivos diferentes. Após a instalação concluída, os ZIPs baixados do pacote IndicaX são removidos automaticamente. Depois de confirmar e concluir uma atualização de firmware pelo Daybreak, os pacotes de firmware já aplicados e seus downloads antigos são limpos na próxima abertura do X Updater. Uma interrupção preserva os arquivos necessários para recuperação.
+Ao reinstalar a mesma versão, o aplicativo regrava os arquivos gerenciados para reparar falhas e preserva as configurações pessoais. Atualizações para uma versão mais nova continuam gravando apenas os arquivos diferentes. Após a instalação concluída, os ZIPs baixados do pacote IndicaX são removidos automaticamente. Depois de confirmar e concluir uma atualização de firmware pelo Daybreak, os pacotes de firmware já aplicados e seus downloads antigos são limpos na próxima abertura do X Updater. Uma interrupção preserva os arquivos necessários para recuperação.
 
 A instalação do pacote IndicaX preserva configurações locais, o estado de inicialização dos sysmodules existentes e os diretórios `Nintendo` e `emuMMC`. Os arquivos críticos do Atmosphère são preparados com sufixo `.aio`; o app reinicia por um payload auxiliar que aplica esses arquivos antes do próximo boot. Em modelos Mariko, o app prepara a cadeia de payload e reinicia pelo método correspondente. Se a reinicialização não puder começar, o app limpa os temporários e permite tentar novamente. Não desligue o console nem remova o microSD durante essa etapa.
 

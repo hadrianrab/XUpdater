@@ -199,6 +199,197 @@ def check_install_and_recovery(update_tool: Path, temporary: Path) -> None:
         raise AssertionError("recovery did not remove its transaction marker")
 
 
+def check_tinfoil_profile(update_tool: Path, temporary: Path) -> None:
+    root = temporary / "custom-sd"
+    create_sd(root)
+    package = root / "switch/x-updater/IndicaX.zip"
+    profile = {
+        "tinfoil/tinfoil.nro": b"custom build",
+        "tinfoil/locations.conf": b"local shop",
+        "tinfoil/options.json": b'{"streamInstall":1}',
+        "tinfoil/socket.json": b"custom socket",
+        "tinfoil/db/titles.json": b"local database",
+        "tinfoil/options.json.indicax-v1.bak": b"backup",
+        "Tinfoil-Applet/Tinfoil-Applet.nro": b"alternate build",
+    }
+    with zipfile.ZipFile(package, "a") as archive:
+        for name, data in profile.items():
+            path = root / "switch" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            archive.writestr("switch/" + name, b"legacy package")
+        archive.writestr("switch/TINFOIL/extra.db", b"unwanted import")
+        archive.writestr("switch/tinfoil/LEIA-ME.txt", b"new instructions")
+    package.with_suffix(".sha256").write_text(hashlib.sha256(package.read_bytes()).hexdigest() + "\n")
+    if "tinfoil=preserve" not in run([str(update_tool), "inspect", str(root)]):
+        raise AssertionError("missing Tinfoil preservation notice")
+    run([str(update_tool), "install", str(root)])
+    for name, data in profile.items():
+        if (root / "switch" / name).read_bytes() != data:
+            raise AssertionError(f"changed user file: {name}")
+    if (root / "switch/TINFOIL/extra.db").exists():
+        raise AssertionError("imported a legacy Tinfoil database")
+    if (root / "switch/tinfoil/LEIA-ME.txt").read_bytes() != b"new instructions":
+        raise AssertionError("missing updated Tinfoil instructions")
+
+
+def check_cleanup(tool: Path, temporary: Path) -> None:
+    root = temporary / "cleanup-sd"
+    create_sd(root)
+    data = root / "switch/x-updater"
+    package = data / "IndicaX.zip"
+    module = "atmosphere/contents/0123456789ABCDEF/"
+    other = "atmosphere/contents/0123456789ABCD01/"
+    custom = "atmosphere/contents/0123456789ABCD02/"
+    added = "atmosphere/contents/0123456789ABCD03/"
+    orphan = "switch/obsolete/obsolete.nro"
+    overlay = "switch/.overlays/edited.ovl"
+    tf = "switch/tinfoil/icons.db"
+    temp = "switch/tinfoil/db/titles.US.en.json.tmp"
+    xf = "switch/xfoil/catalog-cache-1.json"
+    xf4 = "switch/xfoil/catalog-cache-4.json"
+    keep = {
+        "config/local.ini": b"local",
+        "switch/EdiZon/profile.zip": b"personal profile",
+        "switch/DBI/.DBI.nro.star": b"favorite",
+        "switch/tinfoil/locations.conf": b"shop",
+        "switch/tinfoil/db/titles.US.en.json": b"title database",
+        "switch/tinfoil/db/cheats.json": b"cheats",
+        "switch/xfoil/catalog-cache-5.json": b"unknown",
+        "switch/xfoil/sources.json": b"accounts",
+        "switch/xfoil/downloads/save.dat": b"partial",
+        "switch/other/user.nro": b"manual",
+        "switch/.DS_Store": b"untouched",
+        "switch/._test": b"untouched",
+        "Nintendo/file": b"saves",
+        "emuMMC/file": b"emulated",
+        custom + "exefs.nsp": b"custom module",
+        custom + "custom.ini": b"my settings",
+    }
+
+    def put(name, value):
+        dest = root / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(value)
+
+    def feed(extra):
+        staged = root / "atmosphere/package3.aio"
+        if staged.exists():
+            staged.replace(root / "atmosphere/package3")
+        with zipfile.ZipFile(package, "w") as z:
+            for name, value in archive_entries() + list(extra.items()):
+                z.writestr(name, value)
+        package.with_suffix(".sha256").write_text(hashlib.sha256(package.read_bytes()).hexdigest() + "\n")
+
+    def invoke(mode, choices=None, stop=None):
+        env = os.environ.copy()
+        env.pop("XU_TEST_CLEANUP", None)
+        if choices is not None:
+            env["XU_TEST_CLEANUP"] = choices
+        if stop:
+            env["XU_TEST_INTERRUPT_AFTER"] = stop
+        result = subprocess.run([str(tool), mode, str(root)], env=env, capture_output=True, text=True)
+        if result.returncode != (7 if stop else 0):
+            raise AssertionError(f"{mode}: {result.stderr} {result.stdout}")
+        return result.stdout
+
+    def snapshot():
+        return {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+    def check_keep():
+        for name, value in keep.items():
+            assert (root / name).read_bytes() == value, name
+        assert not (root / custom / "flags/boot2.flag").exists()
+
+    for name, value in keep.items():
+        put(name, value)
+    feed({orphan: b"original", overlay: b"overlay",
+          module+"exefs.nsp": b"package", module+"flags/boot2.flag": b"",
+          module+"toolbox.json": b"{}", other+"exefs.nsp": b"default",
+          custom+"exefs.nsp": b"collision", custom+"flags/boot2.flag": b"",
+          added+"exefs.nsp": b"package", "config/local.ini": b"defaults",
+          "switch/DBI/.DBI.nro.star": b"default", "switch/EdiZon/profile.zip": b"default"})
+    invoke("install")
+    check_keep()
+    keep.update({overlay: b"edited", other+"exefs.nsp": b"user replacement",
+                 added+"exefs.nsp": b"package", added+"extra.cfg": b"personal"})
+    for name, value in keep.items():
+        put(name, value)
+    for name in (tf, temp, xf, xf4):
+        put(name, b"cache")
+    feed({})
+    put("atmosphere/package3", b"other distribution")
+    assert "cleanup[1]=1 files=0 " in invoke("inspect")
+    put("atmosphere/package3", b"new-package3")
+    before = snapshot()
+    preview = invoke("inspect")
+    for index, count in enumerate([1, 3, 2, 2]):
+        assert f"cleanup[{index}]={int(index < 2)} files={count} " in preview, preview
+    assert snapshot() == before
+    stale = subprocess.run([str(tool), "install", str(root)], capture_output=True,
+                           env=dict(os.environ, XU_TEST_STALE_REVIEW="1"), text=True)
+    assert stale.returncode == 1 and "Revise o pacote" in stale.stderr and snapshot() == before
+    for stop in (module+"exefs.nsp", tf, "switch/x-updater/indicax.inventory"):
+        invoke("interrupt", "1111", stop)
+        invoke("recover")
+        assert snapshot() == before, stop
+    inv = data / "indicax.inventory"
+    original = inv.read_bytes()
+    inv.write_bytes(original[:-1])
+    assert "cleanup[0]=1 files=0 " in invoke("inspect")
+    assert "cleanup[1]=1 files=0 " in invoke("inspect")
+    inv.write_bytes(original)
+    invoke("install", "0000")
+    for name in [tf, temp, xf, xf4, orphan, module+"exefs.nsp"]:
+        assert (root / name).is_file(), name
+    feed({})
+    # The direct A path must apply the two defaults without any test override.
+    invoke("install")
+    assert not (root / module).exists()
+    for name in [orphan, module+"exefs.nsp", module+"flags/boot2.flag", module+"toolbox.json"]:
+        assert not (root / name).exists(), name
+    for name in [tf, temp, xf, xf4]:
+        assert (root / name).is_file(), name
+    check_keep()
+    feed({})
+    invoke("install", "1110")
+    assert not (root / tf).exists() and not (root / temp).exists()
+    assert (root / xf).is_file() and (root / xf4).is_file()
+    put(tf, b"second cache")
+    feed({})
+    invoke("install", "1101")
+    assert not (root / xf).exists() and not (root / xf4).exists()
+    assert (root / tf).read_bytes() == b"second cache"
+    feed({module+"exefs.nsp": b"return", module+"flags/boot2.flag": b""})
+    invoke("install")
+    assert (root / module / "exefs.nsp").read_bytes() == b"return"
+    (root / module / "flags/boot2.flag").unlink()
+    feed({module+"exefs.nsp": b"upgrade", module+"flags/boot2.flag": b""})
+    invoke("install")
+    assert (root / module / "exefs.nsp").read_bytes() == b"upgrade"
+    assert not (root / module / "flags/boot2.flag").exists()
+    check_keep()
+
+    # Binary companions follow their app. Leave customized pairs untouched.
+    dbi = ["switch/DBI/DBI.nro", "switch/DBI/translation.bin"]
+    menu = ["hbmenu.nro", "switch/sphaira/sphaira.nro", "config/sphaira/plugins/video.plugin"]
+    settings = "config/sphaira/config.ini"
+    put(settings, b"private")
+    for v in (b"initial", b"updated"):
+        feed({path: v for path in dbi + menu + [settings]})
+        invoke("install")
+        assert all((root / path).read_bytes() == v for path in dbi + menu)
+        assert (root / settings).read_bytes() == b"private"
+    put(dbi[0], b"custom app")
+    put(menu[-1], b"custom plugin")
+    feed({path: b"next" for path in dbi + menu})
+    invoke("install")
+    assert (root / dbi[0]).read_bytes() == b"custom app"
+    assert (root / dbi[1]).read_bytes() == b"updated"
+    assert (root / menu[-1]).read_bytes() == b"custom plugin"
+    assert all((root / path).read_bytes() == b"updated" for path in menu[:-1])
+
+
 def check_zip_traversal_rejected(update_tool: Path, temporary: Path) -> None:
     unsafe_sd = temporary / "unsafe-sd"
     create_sd(unsafe_sd, invalid_path=True)
@@ -260,8 +451,10 @@ def main() -> None:
         check_catalog_parser(catalog_tool)
         check_indicax(catalog_tool, update_tool, temporary)
         check_install_and_recovery(update_tool, temporary)
+        check_tinfoil_profile(update_tool, temporary)
+        check_cleanup(update_tool, temporary)
         check_zip_traversal_rejected(update_tool, temporary)
-    print("Host checks passed: catalog sync/parsing, IndicaX versions/UI, install, rollback recovery, ZIP traversal")
+    print("Host checks passed: catalog sync/parsing, IndicaX versions/UI, install, Tinfoil profile, smart cleanup, rollback recovery, ZIP traversal")
 
 
 if __name__ == "__main__":

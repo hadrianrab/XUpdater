@@ -5,7 +5,7 @@
 enum { UI_WIDTH = 1280, UI_HEIGHT = 720 };
 
 typedef enum {
-    UI_STATUS, UI_HOME, UI_FILES, UI_REVIEW, UI_APP_UPDATE, UI_APP_RESTART,
+    UI_STATUS, UI_HOME, UI_FILES, UI_REVIEW, UI_CLEANUP, UI_APP_UPDATE, UI_APP_RESTART,
     UI_FIRMWARE_CONFIRM, UI_MESSAGE, UI_BUSY, UI_RECOVERY,
     UI_CATALOG_ENTRY, UI_CATALOG_CONFIRM
 } UiScreen;
@@ -26,6 +26,7 @@ typedef struct {
     const UiSystemStatus *system_status;
     unsigned channel;
     unsigned selected;
+    unsigned cleanup_row;
     const char *title;
     const char *detail;
     const char *phase;

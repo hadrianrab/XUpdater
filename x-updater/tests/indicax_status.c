@@ -36,5 +36,24 @@ int main(void)
         strcpy(catalog.assets[0].release, cases[i].available);
         ui_render(frame, UI_WIDTH, &view);
     }
+    view.screen = UI_REVIEW;
+    view.title = "Revisar atualização do IndicaX";
+    ui_render(frame, UI_WIDTH, &view);
+    static uint32_t review[UI_WIDTH * UI_HEIGHT];
+    memcpy(review, frame, sizeof(frame));
+    for (unsigned i = 0; i < CLEAN_COUNT; ++i)
+        update.cleanup[i] = (CleanupGroup){ .enabled = i < 2, .count = i + 1, .bytes = 1000000 };
+    ui_render(frame, UI_WIDTH, &view);
+    assert(!memcmp(review, frame, sizeof(frame)));
+    view.screen = UI_CLEANUP;
+    view.title = "Limpeza do IndicaX";
+    for (unsigned i = 0; i < CLEAN_COUNT; ++i) {
+        view.cleanup_row = i;
+        ui_render(frame, UI_WIDTH, &view);
+        memcpy(review, frame, sizeof(frame));
+        update.cleanup[i].enabled = !update.cleanup[i].enabled;
+        ui_render(frame, UI_WIDTH, &view);
+        assert(memcmp(review, frame, sizeof(frame)));
+    }
     return 0;
 }

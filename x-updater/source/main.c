@@ -261,7 +261,9 @@ static void download_selected(Channel type, unsigned index)
 
 static void go_back(void)
 {
-    if (view.screen == UI_CATALOG_CONFIRM) {
+    if (view.screen == UI_CLEANUP) {
+        review(back_to);
+    } else if (view.screen == UI_CATALOG_CONFIRM) {
         show(UI_CATALOG_ENTRY, NULL, NULL);
     } else if (view.screen == UI_MESSAGE && back_to == UI_FIRMWARE_CONFIRM) {
         show(UI_FIRMWARE_CONFIRM, "Confirmar instalação do firmware", firmware_ready_detail);
@@ -341,8 +343,22 @@ static void handle_input(u64 keys)
             if ((keys & HidNpadButton_A) && catalog.assets[view.selected].size)
                 download_selected((Channel)view.channel, view.selected);
             break;
+        case UI_CLEANUP:
+            if (keys & up)
+                view.cleanup_row = (view.cleanup_row + CLEAN_COUNT - 1) % CLEAN_COUNT;
+            else if (keys & down)
+                view.cleanup_row = (view.cleanup_row + 1) % CLEAN_COUNT;
+            else if (keys & HidNpadButton_A) {
+                CleanupGroup *group = &update.cleanup[view.cleanup_row];
+                group->enabled = !group->enabled;
+            } else break;
+            draw();
+            break;
         case UI_REVIEW:
-            if (keys & HidNpadButton_A) {
+            if (keys & HidNpadButton_X) {
+                view.cleanup_row = 0;
+                show(UI_CLEANUP, "Limpeza do IndicaX", NULL);
+            } else if (keys & HidNpadButton_A) {
                 show(UI_BUSY, "Instalando o pacote IndicaX", NULL);
                 appletLockExit();
                 bool ok = update_install(&update, operation_progress);

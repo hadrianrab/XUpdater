@@ -10,7 +10,18 @@ typedef void (*OperationProgress)(const char *phase, const char *item,
 
 #define XU_PATH 512
 
+enum { CLEAN_ORPHANS, CLEAN_MODULES, CLEAN_TINFOIL, CLEAN_XFOIL, CLEAN_COUNT };
+
 typedef struct {
+    bool enabled;
+    uint32_t paths_crc;
+    unsigned count;
+    uint64_t bytes;
+} CleanupGroup;
+
+typedef struct {
+    CleanupGroup cleanup[CLEAN_COUNT];
+    bool cleanup_reviewed, inventory_valid;
     char root[XU_PATH];
     char data[XU_PATH];
     char package[XU_PATH];
@@ -23,7 +34,7 @@ typedef struct {
     unsigned files;
     unsigned unchanged;
     unsigned preserved;
-    bool tinfoil_options;
+    enum { TF_NONE, TF_KEEP, TF_ADD, TF_REPLACE_APPLET } tinfoil;
 } Update;
 
 bool update_open(Update *update, const char *root);
