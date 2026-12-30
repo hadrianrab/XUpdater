@@ -17,6 +17,7 @@ typedef struct {
 typedef struct {
     Inventory previous, next;
     bool matched[MAX_TRACKED];
+    bool repair[COUNT_OF(legacy_files)];
     char remove_sha[MAX_TRACKED + 12][65];
     unsigned retired;
 } CleanupPlan;
@@ -173,16 +174,53 @@ static bool owned_module(const Update *u, const CleanupPlan *plan, const char *p
     return true;
 }
 
-static bool protect_existing(const Update *u, const CleanupPlan *plan, const char *path, int old)
+/* A previous run may have skipped an older package app and omitted it
+ * from the receipt. Authorize replacement only at its original ZIP path.
+ * Keep this separate from inventory ownership, especially for removals. */
+static const char *repair_hash(const CleanupPlan *plan, const char *path)
+{
+    for (unsigned i = 0; i < COUNT_OF(legacy_files); ++i)
+        if (plan->repair[i] && !same_path(path, legacy_files[i].path))
+            return legacy_files[i].hash;
+    return NULL;
+}
+
+static bool original_app(const Update *u, CleanupPlan *plan, const char *path)
+{
+    int index = owned_index(&plan->previous, path);
+    if (index >= 0 && plan->matched[index]) return true;
+    if (!*u->installed) return false;
+    if (repair_hash(plan, path)) return true;
+
+    char full[XU_PATH], actual[65] = {0};
+    for (unsigned i = 0; i < COUNT_OF(legacy_files); ++i) {
+        if (same_path(path, legacy_files[i].path)) continue;
+        if (!*actual && (!join(full, u->root, path) ||
+                         !file_sha(full, actual, MAX_BYTES, NULL))) return false;
+        if (strcmp(actual, legacy_files[i].hash)) continue;
+        for (unsigned j = 0; j < COUNT_OF(legacy); ++j) {
+            if (!(legacy_files[i].versions & (1u << j))) continue;
+            IndicaXStatus status = indicax_status(u->installed, legacy[j].version);
+            if (status == INDICAX_OLDER || status == INDICAX_CURRENT) {
+                plan->repair[i] = true;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static bool protect_existing(const Update *u, CleanupPlan *plan, mz_zip_archive *zip,
+                             const char *path, int old)
 {
     const char *const *group = bundle(path);
     if (group) {
         for (unsigned i = 0; group[i]; ++i) {
             char full[XU_PATH];
-            if (!join(full, u->root, group[i])) return true;
+            if (!join(full, u->root, group[i]) ||
+                mz_zip_reader_locate_file(zip, group[i], NULL, 0) < 0) return true;
             if (file_status(full) == 0) continue;
-            int j = owned_index(&plan->previous, group[i]);
-            if (j < 0 || !plan->matched[j]) return true;
+            if (!original_app(u, plan, group[i])) return true;
         }
         return false;
     }
@@ -194,6 +232,8 @@ static bool protect_existing(const Update *u, const CleanupPlan *plan, const cha
         if (old && !trackable(path)) return true;
     }
     if (!old || !trackable(path)) return false;
+    const char *ext = strrchr(path, '.');
+    if (ext && !same_path(ext, ".nro")) return !original_app(u, plan, path);
     int i = owned_index(&plan->previous, path);
     return i < 0 || !plan->matched[i];
 }

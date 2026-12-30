@@ -480,9 +480,29 @@ bool update_sha256_matches(const char *path, const char *expected, uint64_t limi
 #define TF_APP "switch/tinfoil/tinfoil.nro"
 #define TF_APPLET_SHA "923473fe6bd0716283f14db6695925ec3ad11abc312ba02f2c53b287e5983438"
 #define TF_INSTALLER_SHA "7e7d2b2c5fae9ec7e678c37a11819871d3509a3ab31d0b5bf869c0778c950f1a"
+#define TF_OLD_INSTALLER_SHA "720becfe536bac788a72ea3e1538107ff0e94f90a394ee337d48ad937df9bd6c"
+#define TF_OLD_INSTALLER_SIZE 17900320U
 #define TF_APPLET_SIZE 22609716U
 #define TF_INSTALLER_SIZE 17072928U
 #define TF_INSTALLER_CRC 0xd832b8d6U
+
+/* The original IndicaX -1 and the CNX installer share an exact binary.
+ * The filename, ABI flag and displayed version alone never authorize a swap. */
+static TinfoilAction existing_tinfoil(const char *dest)
+{
+    struct stat st;
+    if (stat(dest, &st) != 0 || !S_ISREG(st.st_mode)) return TF_KEEP;
+    if (st.st_size == TF_OLD_INSTALLER_SIZE &&
+        update_sha256_matches(dest, TF_OLD_INSTALLER_SHA, TF_OLD_INSTALLER_SIZE, NULL))
+        return TF_REPLACE_INSTALLER;
+    if (st.st_size == TF_APPLET_SIZE &&
+        update_sha256_matches(dest, TF_APPLET_SHA, TF_APPLET_SIZE, NULL))
+        return TF_REPLACE_APPLET;
+    if (st.st_size == TF_INSTALLER_SIZE &&
+        update_sha256_matches(dest, TF_INSTALLER_SHA, TF_INSTALLER_SIZE, NULL))
+        return TF_CURRENT;
+    return TF_KEEP;
+}
 
 /* Even an old ZIP cannot import a profile or restore the Applet. */
 static bool preserve_tinfoil(Update *u, const char *path, const char *dest, int old,
@@ -512,16 +532,8 @@ static bool preserve_tinfoil(Update *u, const char *path, const char *dest, int 
         u->tinfoil = TF_KEEP;
         return true;
     }
-    if (!old) {
-        u->tinfoil = TF_ADD;
-        return false;
-    }
-    if (update_sha256_matches(dest, TF_APPLET_SHA, TF_APPLET_SIZE, NULL)) {
-        u->tinfoil = TF_REPLACE_APPLET;
-        return false;
-    }
-    u->tinfoil = TF_KEEP;
-    return true;
+    u->tinfoil = old ? existing_tinfoil(dest) : TF_ADD;
+    return u->tinfoil == TF_KEEP || u->tinfoil == TF_CURRENT;
 }
 
 #include "cleanup.inc"
@@ -578,8 +590,10 @@ static bool read_archive(Update *u, mz_zip_archive *zip, Entry **entries,
         int old = file_status(dest);
         if (old < 0)
             return fail(u, "Conflito no cartao SD: %.75s", entry->path);
+        if (!same_path(entry->path, TF_APP) && u->tinfoil != TF_NONE)
+            return fail(u, "Tinfoil duplicado no ZIP.");
         if (preserve_tinfoil(u, entry->path, dest, old, &stat) ||
-            protect_existing(u, plan, entry->path, old) ||
+            protect_existing(u, plan, zip, entry->path, old) ||
             (old && user_settings(entry->path)) || existing_module(u, entry->path)) {
             ++u->preserved;
             continue;
@@ -921,11 +935,15 @@ static bool apply_files(Update *u, const Entry *entries,
                 progress("Aplicando arquivos", entries[i].path, ++processed, changed);
             continue;
         }
+        const char *expected_app = repair_hash(plan, entries[i].path);
+        if (expected_app && !update_sha256_matches(dest, expected_app, MAX_BYTES, NULL))
+            return fail(u, "O aplicativo mudou desde a revisao: %.80s", entries[i].path);
         if (entries[i].had_file && !same_path(entries[i].path, TF_TITLES) &&
             !empty_regular_file(dest))
             return fail(u, "A base de titulos do Tinfoil mudou desde a revisao.");
         if (entries[i].had_file && !same_path(entries[i].path, TF_APP) &&
-            !update_sha256_matches(dest, TF_APPLET_SHA, TF_APPLET_SIZE, NULL))
+            ((u->tinfoil != TF_REPLACE_APPLET && u->tinfoil != TF_REPLACE_INSTALLER) ||
+             existing_tinfoil(dest) != u->tinfoil))
             return fail(u, "O arquivo do Tinfoil mudou desde a revisao.");
         if (entries[i].had_file &&
             (!parents(backup) || !update_move_file(dest, backup, progress, entries[i].path)))
@@ -954,9 +972,12 @@ bool update_install(Update *u, OperationProgress progress)
     mz_zip_archive zip = {0};
     Entry *entries = NULL;
     CleanupPlan *plan = calloc(1, sizeof(*plan));
+    TinfoilAction reviewed_tinfoil = u->tinfoil;
     CleanupGroup reviewed[CLEAN_COUNT];
     memcpy(reviewed, u->cleanup, sizeof(reviewed));
     bool ok = read_archive(u, &zip, &entries, plan, progress);
+    if (ok && u->cleanup_reviewed && reviewed_tinfoil != u->tinfoil)
+        ok = fail(u, "O Tinfoil mudou. Revise o pacote novamente.");
     if (ok && u->cleanup_reviewed && !same_cleanup(u, reviewed))
         ok = fail(u, "Os arquivos para limpeza mudaram. Revise o pacote novamente.");
 #ifdef __SWITCH__

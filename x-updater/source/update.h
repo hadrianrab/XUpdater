@@ -19,6 +19,10 @@ typedef struct {
     uint64_t bytes;
 } CleanupGroup;
 
+typedef enum {
+    TF_NONE, TF_KEEP, TF_ADD, TF_REPLACE_APPLET, TF_REPLACE_INSTALLER, TF_CURRENT
+} TinfoilAction;
+
 typedef struct {
     CleanupGroup cleanup[CLEAN_COUNT];
     bool cleanup_reviewed, inventory_valid, seed_titles, can_restore;
@@ -35,7 +39,7 @@ typedef struct {
     unsigned files;
     unsigned unchanged;
     unsigned preserved;
-    enum { TF_NONE, TF_KEEP, TF_ADD, TF_REPLACE_APPLET } tinfoil;
+    TinfoilAction tinfoil;
 } Update;
 
 bool update_open(Update *update, const char *root);

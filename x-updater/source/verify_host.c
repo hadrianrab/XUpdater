@@ -45,7 +45,9 @@ int main(int argc, char **argv)
             puts("tinfoil_titles=seed");
         if (ok && update.tinfoil != TF_NONE)
             printf("tinfoil=%s\n", update.tinfoil == TF_ADD ? "installer" :
-                   update.tinfoil == TF_REPLACE_APPLET ? "replace-applet" : "preserve");
+                   update.tinfoil == TF_REPLACE_APPLET ? "replace-applet" :
+                   update.tinfoil == TF_REPLACE_INSTALLER ? "replace-installer" :
+                   update.tinfoil == TF_CURRENT ? "current" : "preserve");
     } else if (!strcmp(argv[1], "partials")) {
         const char *partial = getenv("XU_TEST_PARTIAL");
         if (partial) update_note_partial(partial, true);

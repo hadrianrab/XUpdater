@@ -1,4 +1,4 @@
-# X Updater 1.4.25
+# X Updater 1.4.26
 
 Extraia o ZIP na raiz do microSD. Abra **X Updater** pelo Homebrew Menu. O caminho padrão é `switch/x-updater/x-updater.nro`.
 
@@ -29,23 +29,27 @@ Pressione **X** se quiser consultar a quantidade de arquivos por categoria, ver 
 
 As escolhas valem para esta instalação. Limpar os catálogos exige baixá-los de novo. Fontes, preferências, downloads, jogos, backups, perfis e arquivos do macOS ficam fora dessas categorias. O tamanho indicado soma os arquivos selecionados. O espaço real disponível também depende do tamanho dos arquivos novos e dos temporários da atualização.
 
-O X Updater compara o pacote recebido com o inventário de arquivos gerenciados em `switch/x-updater/indicax.inventory`. Na primeira atualização sem inventário, ele reconhece o IndicaX 1.23.5.0-16, 1.23.5.0-17 e 1.23.6.0-1 a -4 por versão e SHA-256 do `atmosphere/package3`. Se a versão, a base ou o inventário não puderem ser confirmados, ele mantém os aplicativos e módulos existentes durante a limpeza. A atualização do sistema ainda pode substituir o Atmosphère.
+O X Updater compara o pacote recebido com o inventário de arquivos gerenciados em `switch/x-updater/indicax.inventory`. Na primeira atualização sem inventário, ele reconhece o IndicaX 1.23.5.0-16, 1.23.5.0-17 e 1.23.6.0-1 a -6 por versão e SHA-256 do `atmosphere/package3`. Se a versão, a base ou o inventário não puderem ser confirmados, ele mantém os aplicativos e módulos existentes durante a limpeza. A atualização do sistema ainda pode substituir o Atmosphère.
 
 O atualizador confere o SHA-256 dos executáveis antes de removê-los. Um módulo com executável desconhecido, arquivo modificado ou conteúdo adicional fica fora da remoção. Durante a instalação, os arquivos selecionados são movidos para a área de recuperação. Se houver interrupção, use a opção de restauração ao reabrir o aplicativo. A cópia temporária é descartada ao concluir a transação.
 
 ## Aplicativos com arquivos associados
 
-O DBI e a tradução PT-BR são atualizados juntos, assim como as duas cópias do Sphaira e o plugin de vídeo. Se um arquivo existente de um desses conjuntos não corresponder ao inventário, o atualizador preserva o conjunto. As configurações pessoais e o estado de inicialização do sys-con permanecem no cartão.
+Ao atualizar ou reinstalar o IndicaX, o X Updater também reconhece aplicativos de revisões anteriores que ficaram fora do inventário. Ele compara o caminho e o SHA-256 com os originais do IndicaX até a versão indicada no cartão. Essa regra só vale para substituir arquivos do pacote e não amplia a limpeza.
+
+O DBI e a tradução PT-BR são atualizados juntos, assim como as duas cópias do Sphaira e o plugin de vídeo. Um arquivo personalizado preserva todo o conjunto. As configurações pessoais e o estado de inicialização do sys-con permanecem no cartão.
 
 ## Tinfoil Installer e perfil
 
-O IndicaX 1.23.6.0-5 inclui a base de títulos US/en do Tinfoil Installer 23.0 R6. O X Updater verifica o SHA-256 e só instala a base se o arquivo estiver ausente ou vazio. Uma base com conteúdo é preservada, inclusive em reinstalações. O arquivo não inclui um cache de capas.
+O IndicaX 1.23.6.0-6 inclui a base de títulos US/en do Tinfoil Installer 23.0 R6. O X Updater verifica o SHA-256 e só instala a base se o arquivo estiver ausente ou vazio. Uma base com conteúdo é preservada, inclusive em reinstalações. O arquivo não inclui um cache de capas.
 
-Com o IndicaX 1.23.6.0-5, a revisão mostra como o pacote vai tratar o Tinfoil. O X Updater adiciona o Installer quando falta o NRO principal ou substitui o Applet conhecido do IndicaX 1.23.6.0-2 após conferir o SHA-256. Mantém o Installer já presente e qualquer outro NRO personalizado. Pacotes antigos não podem recolocar o Applet pelo X Updater 1.4.25.
+**Atualize e reabra o X Updater antes de aplicar o IndicaX.** Confira se aparece 1.4.26 no canto superior. A instalação do pacote preserva o próprio X Updater que está em execução.
+
+A revisão mostra o que vai acontecer com `switch/tinfoil/tinfoil.nro`. Se faltar, o aplicativo adiciona o Installer 23.0 R6. Ele também substitui o Installer 15.0 do IndicaX -1 e o Applet do -2 quando o SHA-256 é idêntico ao original. A revisão identifica o Installer atual. Um NRO desconhecido ou personalizado fica intacto. Um ZIP antigo não pode restaurar o Applet nem o Installer 15.0.
 
 O perfil mantém as lojas, as preferências de ícones e atualização automática, as bases e os backups. A limpeza de cache exige seleção explícita. O aplicativo não restaura opções alteradas nas versões anteriores. Se a revisão anunciar uma substituição, ela afeta o NRO do cartão. O aplicativo já instalado no HOME permanece separado.
 
-Se já existe um ícone funcional, abra-o diretamente. Caso contrário, execute o Installer uma vez e volte ao HOME. O IndicaX 1.23.6.0-5 distribui o Installer 23.0 R6. A versão do instalador e a do aplicativo instalado podem ser diferentes. Não ignore alertas de integridade.
+Se já existe um ícone funcional, abra-o diretamente. Caso contrário, execute o Installer uma vez e volte ao HOME. O IndicaX 1.23.6.0-6 distribui o Installer 23.0 R6. A versão do instalador e a do aplicativo instalado podem ser diferentes. Não ignore alertas de integridade.
 
 A atualização completa do IndicaX inclui o Atmosphère oficial. Em um cartão com o Atmosphère-CNX, ela muda também o ambiente de execução. Use outro cartão para validar essa combinação antes de substituir um ambiente funcional.
 

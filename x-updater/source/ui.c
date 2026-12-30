@@ -655,6 +655,10 @@ static void details(Surface s, const UiView *v)
         snprintf(value, sizeof(value), "%u", v->update->unchanged);
         if (v->update->tinfoil == TF_REPLACE_APPLET)
             info(s, 413, "Perfil do Tinfoil preservado", "Applet para Installer");
+        else if (v->update->tinfoil == TF_REPLACE_INSTALLER)
+            info(s, 413, "Tinfoil Installer", "15.0 para 23.0 R6");
+        else if (v->update->tinfoil == TF_CURRENT)
+            info(s, 413, "Tinfoil Installer", "23.0 R6 já instalado no SD");
         else if (v->update->tinfoil == TF_ADD)
             info(s, 413, "Tinfoil Installer", "Abrir uma vez pelo menu");
         else if (v->update->tinfoil == TF_KEEP)
@@ -665,7 +669,7 @@ static void details(Surface s, const UiView *v)
         if (v->update->seed_titles)
             info(s, 461, "Base de títulos do Tinfoil", "Instalar cópia oficial");
         else
-            info(s, 461, "Configurações preservadas", value);
+            info(s, 461, "Arquivos preservados", value);
         snprintf(value, sizeof(value), "Cerca de %llu MiB",
                  (unsigned long long)((v->update->bytes + 1048575) / 1048576));
         info(s, 509, "Espaço temporário", value);

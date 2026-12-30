@@ -1,2 +1,2 @@
 #pragma once
-#define XU_VERSION "1.4.25"
+#define XU_VERSION "1.4.26"
