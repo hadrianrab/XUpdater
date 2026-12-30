@@ -420,6 +420,7 @@ static bool package_hash(Update *u, OperationProgress progress)
         return fail(u, "Coloque o pacote em switch/x-updater/IndicaX.zip.");
     if (progress)
         progress("Verificando SHA-256", "switch/x-updater/IndicaX.zip", 0, 0);
+    strcpy(u->verified_hash, expected);
     return update_sha256_matches(u->package, expected, MAX_BYTES, progress) ||
            fail(u, "SHA-256 diferente ou ZIP inacessivel. Confira o arquivo da release.");
 }
@@ -676,26 +677,68 @@ bool update_open(Update *u, const char *root)
     return true;
 }
 
-static void prune_partial_tree(const char *directory, time_t now)
+/* A suffix alone is not proof of ownership. Record an interrupted download
+ * once, after closing it. An unrelated or modified file must survive startup. */
+static bool partial_info(const char *path, char marker[XU_PATH], char record[96], time_t *when)
 {
+    struct stat info;
+    int n = snprintf(marker, XU_PATH, "%s.xu", path);
+    if (n < 0 || n >= XU_PATH || stat(path, &info) || !S_ISREG(info.st_mode)) return false;
+    *when = info.st_mtime;
+    n = snprintf(record, 96, "XUP1 %lld %lld\n", (long long)info.st_size, (long long)*when);
+    return n > 0 && n < 96;
+}
+
+static bool partial_record_matches(const char *marker, const char *record)
+{
+    char data[96];
+    FILE *file = fopen(marker, "rb");
+    if (!file) return false;
+    size_t size = fread(data, 1, sizeof data, file);
+    bool ok = !ferror(file) && size == strlen(record) && !memcmp(data, record, size);
+    fclose(file);
+    return ok;
+}
+
+void update_note_partial(const char *path, bool interrupted)
+{
+    char marker[XU_PATH], record[96];
+    time_t when;
+    if (!partial_info(path, marker, record, &when)) return;
+    if (!interrupted) {
+        if (partial_record_matches(marker, record)) remove(marker);
+        return;
+    }
+    if (file_status(marker) != 0) return;
+    FILE *file = fopen(marker, "wb");
+    if (!file) return;
+    bool ok = fputs(record, file) >= 0;
+    if (!close_written(file) || !ok) remove(marker);
+}
+
+static void prune_partials(const char *directory, time_t now, unsigned depth)
+{
+    if (depth > 3) return; /* downloads/channel/release */
     DIR *dir = opendir(directory);
     if (!dir) return;
     for (struct dirent *item; (item = readdir(dir));) {
-        if (!strcmp(item->d_name, ".") || !strcmp(item->d_name, ".."))
-            continue;
+        if (item->d_name[0] == '.') continue;
         char path[XU_PATH];
-        if (!join(path, directory, item->d_name))
-            continue;
-        struct stat info;
-        if (stat(path, &info) != 0)
-            continue;
-        if (S_ISDIR(info.st_mode)) {
-            prune_partial_tree(path, now);
-        } else if (S_ISREG(info.st_mode)) {
-            size_t length = strlen(item->d_name);
-            if (length > 5 && !strcmp(item->d_name + length - 5, ".part") &&
-                info.st_mtime <= now && now - info.st_mtime >= PARTIAL_TTL_SECONDS)
-                remove(path);
+        if (!join(path, directory, item->d_name)) continue;
+        if (depth == 0 && !strcmp(item->d_name, "downloads")) {
+            prune_partials(path, now, 1);
+        } else if (depth && depth < 3) {
+            struct stat info;
+            if (!stat(path, &info) && S_ISDIR(info.st_mode))
+                prune_partials(path, now, depth + 1);
+        } else {
+            size_t len = strlen(item->d_name);
+            if (len <= 5 || strcmp(item->d_name + len - 5, ".part")) continue;
+            char marker[XU_PATH], record[96];
+            time_t when;
+            if (partial_info(path, marker, record, &when) && when >= 1577836800 && when <= now &&
+                now - when >= PARTIAL_TTL_SECONDS && partial_record_matches(marker, record) &&
+                !remove(path)) remove(marker);
         }
     }
     closedir(dir);
@@ -707,48 +750,7 @@ void update_cleanup_stale_partials(Update *u)
     time_t now = time(NULL);
     /* A missing/invalid console clock must never make fresh downloads look stale. */
     if (now < 1577836800) return;
-    prune_partial_tree(u->data, now);
-}
-
-static bool clear_preboot_files(const Update *u)
-{
-    static const char *paths[] = {
-        "atmosphere/package3.aio", "atmosphere/stratosphere.romfs.aio",
-        "atmosphere/fusee-secondary.bin.aio", "sept/payload.bin.aio",
-        "payload.bin.aio", "payload.bin.xup.tmp"
-    };
-    for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); ++i) {
-        char path[XU_PATH];
-        if (!join(path, u->root, paths[i]))
-            return false;
-        int status = file_status(path);
-        if (status < 0 || (status && remove(path) != 0))
-            return false;
-    }
-    commit_sd();
-    return true;
-}
-
-bool update_cancel_preboot(Update *u)
-{
-    return clear_preboot_files(u);
-}
-
-bool update_pending(const Update *u)
-{
-    char journal[XU_PATH], path[XU_PATH];
-    if (!join(journal, u->data, "transaction/pending") || file_status(journal) != 0)
-        return true;
-    static const char *paths[] = {
-        "atmosphere/package3.aio", "atmosphere/stratosphere.romfs.aio",
-        "atmosphere/fusee-secondary.bin.aio", "sept/payload.bin.aio",
-        "payload.bin.aio", "payload.bin.xup.tmp"
-    };
-    for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); ++i) {
-        if (!join(path, u->root, paths[i]) || file_status(path) != 0)
-            return true;
-    }
-    return false;
+    prune_partials(u->data, now, 0);
 }
 
 bool update_inspect(Update *u, OperationProgress progress)
@@ -777,72 +779,7 @@ static bool transaction_paths(const Update *u, const Entry *entry, char dest[XU_
            join(prefix, u->data, "transaction/backup") && join(backup, prefix, entry->path);
 }
 
-static bool recover_entry(Update *u, const Entry *entry, OperationProgress progress)
-{
-    char dest[XU_PATH], stage[XU_PATH], backup[XU_PATH];
-    if (!transaction_paths(u, entry, dest, stage, backup))
-        return false;
-    if (deferred_atmosphere(entry->path)) {
-        char staged[XU_PATH];
-        if (snprintf(staged, sizeof(staged), "%s.aio", dest) >= (int)sizeof(staged))
-            return false;
-        int status = file_status(staged);
-        return status >= 0 && (!status || remove(staged) == 0);
-    }
-    int saved = file_status(backup), live = file_status(dest), prepared = file_status(stage);
-    if (saved < 0 || live < 0 || prepared < 0)
-        return false;
-    if (saved)
-        return (!live || remove(dest) == 0) && update_move_file(backup, dest, progress, entry->path);
-    if (!entry->had_file && live)
-        return remove(dest) == 0;
-    (void)prepared;
-    return !entry->had_file || live;
-}
-
-bool update_recover(Update *u, OperationProgress progress)
-{
-    u->error[0] = 0;
-    char pending[XU_PATH], tree[XU_PATH];
-    if (!join(pending, u->data, "transaction/pending") ||
-        !join(tree, u->data, "transaction"))
-        return fail(u, "Caminho da recuperacao invalido.");
-    int pending_status = file_status(pending);
-    if (pending_status == 0)
-        return clear_preboot_files(u) || fail(u, "Nao foi possivel limpar os arquivos pre-boot pendentes.");
-    if (pending_status < 0)
-        return fail(u, "Registro de recuperacao inacessivel.");
-    FILE *file = fopen(pending, "rb");
-    unsigned count = 0;
-    Entry *entries = NULL;
-    bool ok = file && fread(&count, sizeof(count), 1, file) == 1 && count && count <= MAX_FILES;
-    if (ok) {
-        entries = calloc(count, sizeof(*entries));
-        ok = entries && fread(entries, sizeof(*entries), count, file) == count && fgetc(file) == EOF;
-    }
-    if (file)
-        fclose(file);
-    for (unsigned i = 0; ok && i < count; ++i)
-        ok = memchr(entries[i].path, 0, sizeof(entries[i].path)) &&
-             safe_path(entries[i].path) && entries[i].had_file <= 1 &&
-             (managed(entries[i].path) || (entries[i].index == RECEIPT &&
-                                             !strcmp(entries[i].path, INVENTORY)));
-    for (unsigned i = count; ok && i > 0; --i) {
-        const Entry *entry = &entries[i - 1];
-        if (progress)
-            progress("Restaurando arquivos", entry->path, count - i + 1, count);
-        ok = recover_entry(u, entry, progress);
-    }
-    free(entries);
-    if (!ok)
-        return fail(u, "Restauracao incompleta. Preserve a pasta transaction.");
-    commit_sd();
-    if (remove(pending) != 0)
-        return fail(u, "Arquivos restaurados. Tente concluir a recuperacao.");
-    commit_sd();
-    clear_tree(tree);
-    return clear_preboot_files(u) || fail(u, "Arquivos pre-boot pendentes nao foram removidos.");
-}
+#include "transaction.inc"
 
 static bool stage_inventory(Update *u, Entry *entries, CleanupPlan *plan)
 {
@@ -918,42 +855,6 @@ static bool stage_files(Update *u, mz_zip_archive *zip, Entry *entries,
     return true;
 }
 
-static bool is_parent_path(const char *directory, const char *file)
-{
-    size_t length = strlen(directory);
-    return !strncmp(directory, file, length) && file[length] == '/';
-}
-
-static bool clear_old_package_downloads(Update *u)
-{
-    char directory[XU_PATH];
-    if (!join(directory, u->data, "downloads/indicax"))
-        return false;
-    struct stat info;
-    if (stat(directory, &info) != 0)
-        return errno == ENOENT;
-    if (!S_ISDIR(info.st_mode))
-        return false;
-    DIR *dir = opendir(directory);
-    if (!dir)
-        return false;
-    bool ok = true;
-    for (struct dirent *item; ok && (item = readdir(dir));) {
-        if (!strcmp(item->d_name, ".") || !strcmp(item->d_name, ".."))
-            continue;
-        char path[XU_PATH];
-        if (!join(path, directory, item->d_name)) {
-            ok = false;
-            break;
-        }
-        if (strcmp(path, u->package) && !is_parent_path(path, u->package) && !clear_tree(path))
-            ok = false;
-    }
-    closedir(dir);
-    commit_sd();
-    return ok;
-}
-
 #ifdef __SWITCH__
 static bool install_has_space(Update *u, const Entry *entries)
 {
@@ -961,8 +862,7 @@ static bool install_has_space(Update *u, const Entry *entries)
     if (!update_free_space(&free_bytes))
         return fail(u, "Nao foi possivel consultar o espaco livre no microSD.");
     for (unsigned i = 0; i < u->files; ++i) {
-        if ((entries[i].index & (ENTRY_UNCHANGED | RETIRE)) || !entries[i].had_file ||
-            deferred_atmosphere(entries[i].path))
+        if ((entries[i].index & (ENTRY_UNCHANGED | RETIRE)) || !entries[i].had_file)
             continue;
         char dest[XU_PATH], stage[XU_PATH], backup[XU_PATH];
         struct stat info;
@@ -988,10 +888,12 @@ static bool install_has_space(Update *u, const Entry *entries)
 static bool apply_files(Update *u, const Entry *entries,
                         const CleanupPlan *plan, OperationProgress progress)
 {
-    unsigned changed = u->files - u->unchanged;
+    /* Inventory and version become visible only after checking the active boot files. */
+    unsigned changed = u->files - u->unchanged - 2;
     unsigned processed = 0;
     for (unsigned i = 0; i < u->files; ++i) {
-        if (entries[i].index & ENTRY_UNCHANGED)
+        if ((entries[i].index & ENTRY_UNCHANGED) || entries[i].index == RECEIPT ||
+            !strcmp(entries[i].path, VERSION_FILE))
             continue;
         char dest[XU_PATH], stage[XU_PATH], backup[XU_PATH];
         if (!transaction_paths(u, &entries[i], dest, stage, backup) || !parents(dest))
@@ -1057,11 +959,6 @@ bool update_install(Update *u, OperationProgress progress)
     bool ok = read_archive(u, &zip, &entries, plan, progress);
     if (ok && u->cleanup_reviewed && !same_cleanup(u, reviewed))
         ok = fail(u, "Os arquivos para limpeza mudaram. Revise o pacote novamente.");
-    if (ok) {
-        if (progress)
-            progress("Limpando downloads antigos", "pacotes IndicaX", 0, 0);
-        ok = clear_old_package_downloads(u);
-    }
 #ifdef __SWITCH__
     if (ok)
         ok = install_has_space(u, entries);
@@ -1070,34 +967,24 @@ bool update_install(Update *u, OperationProgress progress)
         ok = stage_files(u, &zip, entries, plan, progress);
     mz_zip_reader_end(&zip);
     if (ok) {
-        FILE *file = fopen(journal, "wb");
-        if (file) {
-            ok = fwrite(&u->files, sizeof(u->files), 1, file) == 1 &&
-                 fwrite(entries, sizeof(*entries), u->files, file) == u->files;
-            ok = close_flushed(file) && ok;
-        } else {
-            ok = false;
-        }
-        ok = ok && rename(journal, pending) == 0;
+        ok = save_journal(u, entries, journal, progress) && !boot_artifacts(u) &&
+             rename(journal, pending) == 0 && tx_sync();
         if (!ok)
-            fail(u, "Nao foi possivel gravar o registro de recuperacao.");
+            fail(u, "Não foi possível salvar a recuperação antes da troca.");
     }
     if (ok && progress)
-        progress("Registrando recuperacao", "transaction/pending", 1, 1);
-    if (ok) {
-        commit_sd();
+        progress("Registrando recuperação", TX_PENDING, 1, 1);
+    if (ok)
         ok = apply_files(u, entries, plan, progress);
-        if (ok) {
-            if (progress)
-                progress("Finalizando instalacao", "sincronizando microSD", 0, 0);
-            commit_sd();
-            ok = remove(pending) == 0;
-            if (!ok)
-                fail(u, "Falha ao concluir a transacao.");
-        }
+    if (ok) {
+        char ready[XU_PATH];
+        if (progress)
+            progress("Preparando reinicialização", "Preservando a recuperação no microSD", 0, 0);
+        ok = tx_sync() && join(ready, u->data, TX_AWAITING) &&
+             rename(pending, ready) == 0 && tx_sync();
+        if (!ok)
+            fail(u, "Falha ao registrar a confirmação de reinício.");
     }
-    if (ok && plan->retired)
-        prune_retired_modules(u, entries);
     free(plan);
     free(entries);
     if (!ok && update_pending(u)) {
@@ -1105,22 +992,9 @@ bool update_install(Update *u, OperationProgress progress)
         strcpy(cause, u->error);
         if (!update_recover(u, progress))
             return false;
-        return fail(u, "%.118s Alteracoes revertidas.", cause);
+        return fail(u, "%.118s Alterações revertidas.", cause);
     }
-    commit_sd();
-    clear_tree(tree);
-    if (ok) {
-        char package_downloads[XU_PATH];
-        if (progress)
-            progress("Limpando downloads antigos", "pacotes IndicaX", 0, 0);
-        if (join(package_downloads, u->data, "downloads/indicax"))
-            clear_tree(package_downloads);
-        if (remove(u->package) != 0 && errno != ENOENT)
-            snprintf(u->error, sizeof(u->error), "Instalado; o ZIP usado permaneceu em switch/x-updater/IndicaX.zip.");
-        if (remove(u->hash_file) != 0 && errno != ENOENT)
-            snprintf(u->error, sizeof(u->error), "Instalado; o arquivo IndicaX.sha256 não pôde ser removido.");
-        commit_sd();
-    }
+    if (!ok) clear_tree(tree);
     return ok;
 }
 
@@ -1135,53 +1009,23 @@ static bool nca_name(const char *name)
     return !same_path(name + 32, ".nca") || !same_path(name + 32, ".cnmt.nca");
 }
 
-bool update_firmware_cached(Update *u, const char *version, char result[XU_PATH])
-{
-    unsigned values[3];
-    char base[XU_PATH];
-    if (!parse_firmware_version(version, values) || strchr(version, '\r') ||
-        strchr(version, '\n') || !join(base, u->root, "firmware") ||
-        !join(result, base, version))
-        return fail(u, "Versao ou caminho de firmware invalido.");
-    if (!is_directory(result))
-        return false;
-    DIR *dir = opendir(result);
-    if (!dir)
-        return fail(u, "A pasta desse firmware existe, mas nao pode ser verificada.");
-    unsigned count = 0;
-    bool valid = true;
-    for (struct dirent *item; valid && (item = readdir(dir));) {
-        if (!strcmp(item->d_name, ".") || !strcmp(item->d_name, ".."))
-            continue;
-        char path[XU_PATH];
-        struct stat info;
-        if (!nca_name(item->d_name) || !join(path, result, item->d_name) ||
-            stat(path, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size <= 0) {
-            valid = false;
-            break;
-        }
-        ++count;
-    }
-    closedir(dir);
-    if (!valid || !count)
-        return fail(u, "A pasta de firmware existente parece incompleta; remova-a antes de baixar novamente.");
-    return true;
-}
+#include "firmware.inc"
 
 bool update_prepare_firmware(Update *u, const char *archive, const char *version,
-                             char result[XU_PATH], OperationProgress progress)
+                             const char *archive_sha, char result[XU_PATH], OperationProgress progress)
 {
-    unsigned values[3];
-    char base[XU_PATH], temp[XU_PATH];
-    if (!parse_firmware_version(version, values) || strchr(version, '\r') || strchr(version, '\n') ||
-        !join(base, u->root, "firmware") || !join(result, base, version))
-        return fail(u, "Versao ou caminho de firmware invalido.");
-    char temp_name[64];
-    int temp_length = snprintf(temp_name, sizeof(temp_name), ".%s.stage", version);
-    if (temp_length < 0 || temp_length >= (int)sizeof(temp_name) || !join(temp, base, temp_name))
-        return fail(u, "Caminho temporario do firmware invalido.");
-    if (is_directory(result))
-        return fail(u, "Ja existe uma pasta para essa versao em /firmware.");
+    /* The caller has verified the ZIP digest. An occupied or unrecognized folder
+     * belongs to the user. Repair in a new folder without renaming the old one. */
+    FirmwarePaths p;
+    u->error[0] = u->firmware_folder[0] = result[0] = 0;
+    unsigned slot;
+    for (slot = 0; slot < FW_SLOTS; ++slot) {
+        if (!firmware_digest(archive_sha) || !firmware_paths(u, version, slot, &p))
+            return fail(u, "Versão ou origem de firmware inválida.");
+        if (firmware_available(&p)) break;
+    }
+    if (slot == FW_SLOTS)
+        return fail(u, "Não há uma pasta livre para preparar o firmware. Confira /firmware no cartão.");
     mz_zip_archive zip = {0};
     bool ok = mz_zip_reader_init_file(&zip, archive, 0);
     unsigned total = ok ? mz_zip_reader_get_num_files(&zip) : 0, files = 0;
@@ -1209,23 +1053,23 @@ bool update_prepare_firmware(Update *u, const char *archive, const char *version
         ok = safe_path(name) && nca_name(leaf) &&
              info.m_uncomp_size > 0 &&
              info.m_is_supported && !info.m_is_encrypted &&
-             join(dest, temp, leaf);
+             join(dest, p.stage, leaf);
         if (ok)
             ++files;
         if (ok && progress && i % 16 == 0)
             progress("Validando firmware", leaf, i + 1, total);
     }
     uint64_t free_bytes = 0;
-    if (ok && !files) {
+    if (!ok || !files) {
         mz_zip_reader_end(&zip);
         return fail(u, "O ZIP nao contem arquivos de firmware validos.");
     }
-    if (ok && !update_free_space(&free_bytes)) {
+    if (!update_free_space(&free_bytes)) {
         mz_zip_reader_end(&zip);
         return fail(u, "Nao foi possivel consultar o espaco livre para extrair o firmware.");
     }
     uint64_t needed = bytes + 16U * 1024U * 1024U;
-    if (ok && free_bytes < needed) {
+    if (free_bytes < needed) {
         mz_zip_reader_end(&zip);
         snprintf(u->error, sizeof(u->error),
                  "Espaco insuficiente para extrair: ~%llu MiB necessarios, %llu MiB livres.",
@@ -1233,42 +1077,50 @@ bool update_prepare_firmware(Update *u, const char *archive, const char *version
                  (unsigned long long)(free_bytes / 1048576));
         return false;
     }
-    if (ok && (!parents(result) || !clear_tree(temp) || make_dir(temp)))
-        ok = false;
-    unsigned extracted_files = 0;
+    FirmwareReceipt *receipt = calloc(1, sizeof(*receipt));
+    if (!receipt || !parents(p.stage) || make_dir(p.stage)) {
+        mz_zip_reader_end(&zip);
+        free(receipt);
+        return fail(u, "Falha ao preparar uma pasta temporária para o firmware.");
+    }
+    strcpy(receipt->folder, p.folder);
+    strcpy(receipt->archive_sha, archive_sha);
     for (unsigned i = 0; ok && i < total; ++i) {
         mz_zip_archive_file_stat info;
-        if (!mz_zip_reader_file_stat(&zip, i, &info) || info.m_is_directory)
+        ok = mz_zip_reader_file_stat(&zip, i, &info);
+        if (!ok || info.m_is_directory)
             continue;
         char name[256], dest[XU_PATH];
         unsigned n = mz_zip_reader_get_filename(&zip, i, name, sizeof(name));
+        if (!n || n > sizeof(name)) { ok = false; break; }
         const char *leaf = strrchr(name, '/');
         leaf = leaf ? leaf + 1 : name;
-        ok = n && n <= sizeof(name) && join(dest, temp, leaf) && file_status(dest) == 0;
+        ok = nca_name(leaf) && join(dest, p.stage, leaf) && file_status(dest) == 0;
         FILE *file = ok ? fopen(dest, "wb") : NULL;
-        ok = file != NULL;
-        if (ok) {
-            char item[320];
-            snprintf(item, sizeof(item), "%s (%u/%u)", leaf, extracted_files + 1, files);
-            bool extracted = extract_to_file(&zip, i, file, info.m_uncomp_size,
-                                             "Extraindo firmware", item, progress);
-            ok = close_written(file) && extracted;
-        }
-        if (ok)
-            ++extracted_files;
+        if (!file) { ok = false; break; }
+        FirmwareFile *f = &receipt->file[receipt->count++];
+        strcpy(f->name, leaf);
+        f->bytes = (uint32_t)info.m_uncomp_size;
+        char item[96];
+        snprintf(item, sizeof(item), "%s (%u/%u)", f->name, receipt->count, files);
+        ok = firmware_extract(&zip, i, file, f, item, progress);
     }
     mz_zip_reader_end(&zip);
-    if (ok && extracted_files == files) {
-        commit_sd();
-        ok = rename(temp, result) == 0;
-        commit_sd();
-    } else {
-        ok = false;
+    ok = ok && receipt->count == files && firmware_write(&p, receipt);
+    free(receipt);
+    if (ok) {
+        ok = tx_sync() && file_status(p.dir) == 0 && rename(p.stage, p.dir) == 0;
+        if (!ok) remove(p.receipt);
+        else if (!tx_sync())
+            return fail(u, "Erro ao gravar o firmware no microSD. Confira a pasta antes de continuar.");
     }
     if (!ok) {
-        clear_tree(temp);
-        return fail(u, "Falha ao preparar o firmware. Confira o ZIP e o espaco no SD.");
+        /* Only this run's newly-created stage may be discarded. */
+        clear_tree(p.stage);
+        return fail(u, "Falha ao preparar o firmware. Confira o ZIP e o espaço no SD.");
     }
+    strcpy(result, p.dir);
+    strcpy(u->firmware_folder, p.folder);
     return true;
 }
 
@@ -1283,9 +1135,18 @@ static int compare_firmware_versions(const unsigned a[3], const unsigned b[3])
 bool update_mark_firmware_pending(Update *u, const char *target)
 {
 #ifdef __SWITCH__
-    unsigned wanted[3];
-    if (!parse_firmware_version(target, wanted) || !hosversionGet())
-        return fail(u, "Nao foi possivel registrar o firmware preparado.");
+    FirmwarePaths p;
+    unsigned slot;
+    for (slot = 0; slot < FW_SLOTS; ++slot)
+        if (firmware_paths(u, target, slot, &p) && !strcmp(p.folder, u->firmware_folder))
+            break;
+    FirmwareReceipt *r = slot < FW_SLOTS ? firmware_read(&p) : NULL;
+    if (!r || !hosversionGet()) {
+        free(r);
+        return fail(u, "O firmware não tem registro válido. Prepare a versão novamente.");
+    }
+    uint32_t crc = firmware_crc(r);
+    free(r);
     u32 current = hosversionGet();
     char path[XU_PATH];
     if (!join(path, u->data, "firmware-pending"))
@@ -1293,8 +1154,8 @@ bool update_mark_firmware_pending(Update *u, const char *target)
     FILE *file = fopen(path, "wb");
     if (!file)
         return fail(u, "Nao foi possivel registrar o firmware preparado.");
-    bool written = fprintf(file, "%u.%u.%u %s\n", HOSVER_MAJOR(current),
-                           HOSVER_MINOR(current), HOSVER_MICRO(current), target) > 0;
+    bool written = fprintf(file, "%u.%u.%u %s %u %08x\n", HOSVER_MAJOR(current),
+                           HOSVER_MINOR(current), HOSVER_MICRO(current), target, slot, (unsigned)crc) > 0;
     bool ok = close_flushed(file) && written;
     if (!ok) {
         remove(path);
@@ -1325,52 +1186,51 @@ bool update_cancel_firmware_pending(Update *u)
 #endif
 }
 
-void update_cleanup_completed_firmware(Update *u)
+void update_cleanup_completed_firmware(Update *u, OperationProgress progress)
 {
 #ifdef __SWITCH__
-    char marker[XU_PATH], base[XU_PATH];
-    if (!join(marker, u->data, "firmware-pending") ||
-        !join(base, u->root, "firmware"))
-        return;
+    char marker[XU_PATH];
+    if (!join(marker, u->data, "firmware-pending")) return;
     FILE *file = fopen(marker, "rb");
-    if (!file)
-        return;
-    unsigned old[3], target[3];
-    char target_text[48];
-    bool valid = fscanf(file, "%u.%u.%u %47s", &old[0], &old[1], &old[2], target_text) == 4 &&
-                 fgetc(file) == '\n' && fgetc(file) == EOF &&
-                 parse_firmware_version(target_text, target);
+    if (!file) return;
+    unsigned old[3], target[3], slot, crc;
+    char start[18], version[18];
+    FirmwarePaths p;
+    bool valid = fscanf(file, "%17s %17s %2u %8x", start, version, &slot, &crc) == 4 &&
+                 fgetc(file) == '\n' && fgetc(file) == EOF && !ferror(file) &&
+                 parse_firmware_version(start, old) && parse_firmware_version(version, target) &&
+                 firmware_paths(u, version, slot, &p);
     fclose(file);
     u32 encoded = hosversionGet();
     unsigned current[3] = {HOSVER_MAJOR(encoded), HOSVER_MINOR(encoded), HOSVER_MICRO(encoded)};
     if (!valid || !encoded || compare_firmware_versions(current, old) <= 0 ||
-        compare_firmware_versions(current, target) < 0)
+        compare_firmware_versions(current, target) != 0)
         return;
-    DIR *dir = opendir(base);
-    if (!dir)
+
+    /* Only the exact folder handed to Daybreak is eligible. Unrecognized files,
+     * changed files, stale markers, other versions and downloads stay intact. */
+    FirmwareReceipt *r = firmware_read(&p);
+    if (!r || firmware_crc(r) != crc) {
+        free(r);
         return;
+    }
     bool ok = true;
-    for (struct dirent *item; ok && (item = readdir(dir));) {
-        if (item->d_name[0] == '.')
-            continue;
-        unsigned candidate[3];
-        if (!parse_firmware_version(item->d_name, candidate) ||
-            compare_firmware_versions(candidate, target) > 0)
-            continue;
+    for (unsigned i = 0; ok && i < r->count; ++i) {
         char path[XU_PATH];
-        if (!join(path, base, item->d_name) || !is_directory(path) || !clear_tree(path))
-            ok = false;
+        const FirmwareFile *f = &r->file[i];
+        if (!join(path, p.dir, f->name)) { ok = false; break; }
+        if (progress && i % 16 == 0)
+            progress("Conferindo firmware instalado", f->name, i, r->count);
+        if (firmware_matches(path, f, progress)) ok = remove(path) == 0;
     }
-    closedir(dir);
+    free(r);
     if (ok) {
-        char downloads[XU_PATH];
-        ok = join(downloads, u->data, "downloads/firmware") && clear_tree(downloads);
-    }
-    if (ok) {
-        ok = remove(marker) == 0;
+        rmdir(p.dir); /* Will leave any personal files and directories intact. */
+        if (remove(p.receipt) == 0) remove(marker);
         commit_sd();
     }
 #else
     (void)u;
+    (void)progress;
 #endif
 }

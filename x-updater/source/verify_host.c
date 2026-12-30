@@ -46,8 +46,17 @@ int main(int argc, char **argv)
         if (ok && update.tinfoil != TF_NONE)
             printf("tinfoil=%s\n", update.tinfoil == TF_ADD ? "installer" :
                    update.tinfoil == TF_REPLACE_APPLET ? "replace-applet" : "preserve");
+    } else if (!strcmp(argv[1], "partials")) {
+        const char *partial = getenv("XU_TEST_PARTIAL");
+        if (partial) update_note_partial(partial, true);
+        update_cleanup_stale_partials(&update);
+        ok = true;
     } else if (!strcmp(argv[1], "recover")) {
         ok = update_recover(&update, NULL);
+    } else if (!strcmp(argv[1], "finish")) {
+        ok = update_finish_preboot(&update, getenv("XU_TEST_INTERRUPT_AFTER") ? interrupt_when_applying : NULL);
+    } else if (!strcmp(argv[1], "cancel")) {
+        ok = update_cancel_preboot(&update);
     } else if (!strcmp(argv[1], "install")) {
         ok = update_install(&update, NULL);
     } else if (!strcmp(argv[1], "interrupt")) {

@@ -157,6 +157,20 @@ def create_sd(root: Path, *, invalid_path: bool = False) -> None:
     existing.write_bytes(b"old-00")
 
 
+def simulate_helper(root: Path) -> None:
+    """Apply the staged files in the same order as third_party/aiosu-rcm."""
+    for name in ("atmosphere/fusee-secondary.bin", "sept/payload.bin",
+                 "atmosphere/stratosphere.romfs", "atmosphere/package3", "payload.bin"):
+        pending = root / (name + ".aio")
+        if pending.is_file():
+            pending.replace(root / name)
+
+
+def finish_install(tool: Path, root: Path) -> None:
+    simulate_helper(root)
+    run([str(tool), "finish", str(root)])
+
+
 def check_install_and_recovery(update_tool: Path, temporary: Path) -> None:
     successful_sd = temporary / "successful-sd"
     create_sd(successful_sd)
@@ -166,8 +180,11 @@ def check_install_and_recovery(update_tool: Path, temporary: Path) -> None:
         raise AssertionError(f"valid IndicaX archive was not inspected correctly: {inspected}")
 
     run([str(update_tool), "install", str(successful_sd)])
-    if (successful_sd / "indicax.txt").read_text(encoding="ascii").strip() != EXPECTED_VERSION:
-        raise AssertionError("successful install did not update indicax.txt")
+    if (successful_sd / "indicax.txt").read_text(encoding="ascii").strip() != OLD_VERSION:
+        raise AssertionError("published the new version before checking the boot")
+    data = successful_sd / "switch/x-updater"
+    if not (data / "transaction/awaiting").is_file() or not (data / "IndicaX.zip").is_file():
+        raise AssertionError("discarded the journal or archive before boot")
     if (successful_sd / "bootloader/update.bin").read_bytes() != b"new-bootloader":
         raise AssertionError("successful install did not update bootloader/update.bin")
     if (successful_sd / "atmosphere/package3").read_bytes() != b"old-package3":
@@ -176,7 +193,13 @@ def check_install_and_recovery(update_tool: Path, temporary: Path) -> None:
         raise AssertionError("deferred Atmosphere file was not staged")
     if (successful_sd / "switch/xu-tests/item-21.bin").read_bytes() != b"new-21":
         raise AssertionError("successful install omitted a managed file")
-    if (successful_sd / "switch/x-updater/transaction/pending").exists():
+    finish_install(update_tool, successful_sd)
+    run([str(update_tool), "finish", str(successful_sd)])  # Reopening must be harmless.
+    if (successful_sd / "indicax.txt").read_text(encoding="ascii").strip() != EXPECTED_VERSION:
+        raise AssertionError("boot verification did not publish the version")
+    if (data / "IndicaX.zip").exists() or (data / "transaction/backup").exists():
+        raise AssertionError("successful boot retained the archive or transaction backups")
+    if any((data / "transaction" / name).exists() for name in ("pending", "awaiting")):
         raise AssertionError("successful install left a transaction marker")
 
     interrupted_sd = temporary / "interrupted-sd"
@@ -225,6 +248,7 @@ def check_tinfoil_profile(update_tool: Path, temporary: Path) -> None:
     if "tinfoil=preserve" not in run([str(update_tool), "inspect", str(root)]):
         raise AssertionError("missing Tinfoil preservation notice")
     run([str(update_tool), "install", str(root)])
+    finish_install(update_tool, root)
     for name, data in profile.items():
         if (root / "switch" / name).read_bytes() != data:
             raise AssertionError(f"changed user file: {name}")
@@ -276,9 +300,6 @@ def check_cleanup(tool: Path, temporary: Path) -> None:
         dest.write_bytes(value)
 
     def feed(extra):
-        staged = root / "atmosphere/package3.aio"
-        if staged.exists():
-            staged.replace(root / "atmosphere/package3")
         with zipfile.ZipFile(package, "w") as z:
             for name, value in archive_entries() + list(extra.items()):
                 z.writestr(name, value)
@@ -294,6 +315,8 @@ def check_cleanup(tool: Path, temporary: Path) -> None:
         result = subprocess.run([str(tool), mode, str(root)], env=env, capture_output=True, text=True)
         if result.returncode != (7 if stop else 0):
             raise AssertionError(f"{mode}: {result.stderr} {result.stdout}")
+        if mode == "install":
+            finish_install(tool, root)
         return result.stdout
 
     def snapshot():
@@ -332,10 +355,17 @@ def check_cleanup(tool: Path, temporary: Path) -> None:
     stale = subprocess.run([str(tool), "install", str(root)], capture_output=True,
                            env=dict(os.environ, XU_TEST_STALE_REVIEW="1"), text=True)
     assert stale.returncode == 1 and "Revise o pacote" in stale.stderr and snapshot() == before
-    for stop in (module+"exefs.nsp", tf, "switch/x-updater/indicax.inventory"):
+    for stop in (module+"exefs.nsp", tf):
         invoke("interrupt", "1111", stop)
         invoke("recover")
         assert snapshot() == before, stop
+    # The inventory is committed after the helper has applied the staged files.
+    env = dict(os.environ, XU_TEST_CLEANUP="1111")
+    subprocess.run([str(tool), "install", str(root)], env=env, check=True)
+    simulate_helper(root)
+    invoke("finish", stop="switch/x-updater/indicax.inventory")
+    invoke("recover")
+    assert snapshot() == before, "inventory"
     inv = data / "indicax.inventory"
     original = inv.read_bytes()
     inv.write_bytes(original[:-1])
@@ -451,6 +481,10 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="xupdater-host-checks-") as directory:
         temporary = Path(directory)
         catalog_tool, update_tool = compile_host_tools(temporary)
+        from check_firmware import check_firmware
+        from check_transaction import check as check_transaction
+        check_firmware(temporary)
+        check_transaction(update_tool, temporary)
         check_catalog_parser(catalog_tool)
         check_indicax(catalog_tool, update_tool, temporary)
         check_install_and_recovery(update_tool, temporary)

@@ -1,8 +1,8 @@
-# X Updater 1.4.24
+# X Updater 1.4.25
 
 Extraia o ZIP na raiz do microSD. Abra **X Updater** pelo Homebrew Menu. O caminho padrão é `switch/x-updater/x-updater.nro`.
 
-Ao abrir, o aplicativo procura uma release pública e estável mais nova no repositório **hadrianrab/XUpdater**. Quando encontra um NRO compatível, mostra a versão instalada e a disponível. Pressione **A** para baixar a nova versão ou **B** para continuar. A troca acontece em duas etapas: a versão baixada é validada sem alterar o app em uso; depois, o X Updater abre essa cópia temporária e, já com ela em execução, prepara e verifica os arquivos de instalação antes de trocar o caminho principal. O NRO anterior fica em `switch/x-updater/x-updater.nro.bak`. Se a etapa final falhar, a cópia temporária continua em execução e o backup anterior é preservado. A lista do pacote IndicaX escolhe dinamicamente a maior versão numérica publicada, incluindo a revisão, sem fixar um número de release. Após instalar um pacote, o ZIP usado e seu checksum são removidos junto com os caches antigos.
+Ao abrir, o aplicativo procura uma release pública e estável mais nova no repositório **hadrianrab/XUpdater**. Quando encontra um NRO compatível, mostra a versão instalada e a disponível. Pressione **A** para baixar a nova versão ou **B** para continuar. A troca acontece em duas etapas: a versão baixada é validada sem alterar o app em uso; depois, o X Updater abre essa cópia temporária e, já com ela em execução, prepara e verifica os arquivos de instalação antes de trocar o caminho principal. O NRO anterior fica em `switch/x-updater/x-updater.nro.bak`. Se a etapa final falhar, a cópia temporária continua em execução e o backup anterior é preservado. A lista do pacote IndicaX escolhe dinamicamente a maior versão numérica publicada, incluindo a revisão, sem fixar um número de release. Após a confirmação do pacote, somente o ZIP do IndicaX usado e conferido pelo aplicativo e seu arquivo de verificação correspondente podem ser removidos.
 
 ## Verificar a versão do IndicaX
 
@@ -39,13 +39,13 @@ O DBI e a tradução PT-BR são atualizados juntos, assim como as duas cópias d
 
 ## Tinfoil Installer e perfil
 
-O IndicaX 1.23.6.0-4 inclui a base de títulos US/en do Tinfoil Installer 23.0 R6. O X Updater verifica o SHA-256 e só instala a base se o arquivo estiver ausente ou vazio. Uma base com conteúdo é preservada, inclusive em reinstalações. O arquivo não inclui um cache de capas.
+O IndicaX 1.23.6.0-5 inclui a base de títulos US/en do Tinfoil Installer 23.0 R6. O X Updater verifica o SHA-256 e só instala a base se o arquivo estiver ausente ou vazio. Uma base com conteúdo é preservada, inclusive em reinstalações. O arquivo não inclui um cache de capas.
 
-Com o IndicaX 1.23.6.0-4, a revisão mostra como o pacote vai tratar o Tinfoil. O X Updater adiciona o Installer quando falta o NRO principal ou substitui o Applet conhecido do IndicaX 1.23.6.0-2 após conferir o SHA-256. Mantém o Installer já presente e qualquer outro NRO personalizado. Pacotes antigos não podem recolocar o Applet pelo X Updater 1.4.24.
+Com o IndicaX 1.23.6.0-5, a revisão mostra como o pacote vai tratar o Tinfoil. O X Updater adiciona o Installer quando falta o NRO principal ou substitui o Applet conhecido do IndicaX 1.23.6.0-2 após conferir o SHA-256. Mantém o Installer já presente e qualquer outro NRO personalizado. Pacotes antigos não podem recolocar o Applet pelo X Updater 1.4.25.
 
 O perfil mantém as lojas, as preferências de ícones e atualização automática, as bases e os backups. A limpeza de cache exige seleção explícita. O aplicativo não restaura opções alteradas nas versões anteriores. Se a revisão anunciar uma substituição, ela afeta o NRO do cartão. O aplicativo já instalado no HOME permanece separado.
 
-Se já existe um ícone funcional, abra-o diretamente. Caso contrário, execute o Installer uma vez e volte ao HOME. O IndicaX 1.23.6.0-4 distribui o Installer 23.0 R6. A versão do instalador e a do aplicativo instalado podem ser diferentes. Não ignore alertas de integridade.
+Se já existe um ícone funcional, abra-o diretamente. Caso contrário, execute o Installer uma vez e volte ao HOME. O IndicaX 1.23.6.0-5 distribui o Installer 23.0 R6. A versão do instalador e a do aplicativo instalado podem ser diferentes. Não ignore alertas de integridade.
 
 A atualização completa do IndicaX inclui o Atmosphère oficial. Em um cartão com o Atmosphère-CNX, ela muda também o ambiente de execução. Use outro cartão para validar essa combinação antes de substituir um ambiente funcional.
 
@@ -60,18 +60,29 @@ Na tela inicial, navegue pelas categorias com o direcional ou o analógico esque
 | Canal | Fonte padrão | Resultado |
 | --- | --- | --- |
 | Baixar Atmosphère (IndicaX) | [hadrianrab/IndicaX](https://github.com/hadrianrab/IndicaX/releases) | Seleciona a maior versão numérica disponível do pacote IndicaX, incluindo a revisão do pacote. Depois do download, use **A** na tela de revisão para instalar. |
-| Baixar firmware | [THZoria/NX_Firmware](https://github.com/THZoria/NX_Firmware/releases) | Antes do download, consulta o Atmosphère ativo e bloqueia firmwares acima do limite de suporte declarado por ele. Prepara os NCAs em `/firmware/<versão>`; depois do download, pressione **A** para abrir o Daybreak diretamente nessa pasta. |
+| Baixar firmware | [THZoria/NX_Firmware](https://github.com/THZoria/NX_Firmware/releases) | Antes do download, consulta o Atmosphère ativo e bloqueia firmwares acima do limite de suporte declarado por ele. Prepara os arquivos em uma pasta exclusiva dentro de `/firmware`. Pressione **A** para conferir a pasta e abrir o Daybreak. |
 | Modificações | Catálogo X Updater | Mostra autor, versão e página do projeto. Salva os ZIPs e IPS verificados em `switch/x-updater/downloads/modificacoes/`. |
 | Traduções | Catálogo X Updater | Mostra autor, versão e página do projeto. Salva os ZIPs e 7z verificados em `switch/x-updater/downloads/traducoes/`. |
 | Atualizar X Updater | hadrianrab/XUpdater | Consulta manualmente a mesma fonte usada na verificação ao abrir. |
 
-Downloads parciais interrompidos são mantidos para retomada por até 24 horas. Na abertura do app, parciais mais antigos são removidos automaticamente. O prazo usa o horário de modificação no microSD e continua valendo após atualizar o X Updater.
+Se um download for interrompido, o app tenta aproveitar o parcial na próxima tentativa. Na abertura, apenas parciais registrados pelo X Updater, sem mudança de tamanho ou data por pelo menos 24 horas, são removidos. Parciais antigos sem registro são preservados.
 
 Em **Modificações** ou **Traduções**, pressione **A** para ver o autor, as instruções e a fonte. Quando houver download direto, pressione **A** novamente para baixar o arquivo. O aplicativo confere o SHA-256 e salva o patch para instalação manual. Nos demais itens, a página indicada reúne o download e as instruções. As traduções aparecem em uma única lista; modificações podem ter páginas.
 
-Ao reinstalar a mesma versão, o aplicativo regrava os arquivos gerenciados para reparar falhas e preserva as configurações pessoais. Atualizações para uma versão mais nova continuam gravando apenas os arquivos diferentes. Após a instalação concluída, os ZIPs baixados do pacote IndicaX são removidos automaticamente. Depois de confirmar e concluir uma atualização de firmware pelo Daybreak, os pacotes de firmware já aplicados e seus downloads antigos são limpos na próxima abertura do X Updater. Uma interrupção preserva os arquivos necessários para recuperação.
+### Como concluir a atualização do IndicaX
 
-A instalação do pacote IndicaX preserva configurações locais, o estado de inicialização dos sysmodules existentes e os diretórios `Nintendo` e `emuMMC`. Os arquivos críticos do Atmosphère são preparados com sufixo `.aio`; o app reinicia por um payload auxiliar que aplica esses arquivos antes do próximo boot. Em modelos Mariko, o app prepara a cadeia de payload e reinicia pelo método correspondente. Se a reinicialização não puder começar, o app limpa os temporários e permite tentar novamente. Não desligue o console nem remova o microSD durante essa etapa.
+Uma atualização grava os arquivos diferentes. Reinstalar a mesma versão regrava os arquivos gerenciados para reparar falhas. O aplicativo preserva configurações locais, o estado de inicialização de módulos existentes e os diretórios `Nintendo` e `emuMMC`.
+
+1. Atualize o próprio X Updater antes de aplicar o pacote. A atualização do IndicaX mantém o aplicativo que está em execução.
+2. O aplicativo prepara os arquivos críticos do Atmosphère com sufixo `.aio`. O auxiliar de inicialização aplica a troca durante o reinício. Mantenha o microSD no console e aguarde o processo.
+3. **Reabra o X Updater após reiniciar.** Ele verifica os componentes de inicialização antes de registrar a versão instalada e concluir a limpeza. Até lá, mantenha o ZIP e a pasta `switch/x-updater/transaction`.
+4. Se o aplicativo oferecer a restauração, use **A** e reinicie após a conclusão. Um arquivo inesperado encontrado no lugar de um componente do Atmosphère pode ser guardado em `switch/x-updater/recovery/<número>/`. Se o registro estiver ilegível ou o console não iniciar, preserve o cartão e a cópia de segurança.
+
+### Firmware e Daybreak
+
+O app registra a extração em `switch/x-updater/firmware-cache`. Antes de reutilizar uma pasta, confere a origem, a lista de arquivos, os tamanhos e o SHA-256 de cada arquivo. Se já houver uma pasta sem registro válido ou com conteúdo diferente, a nova extração usa um nome disponível, por exemplo `/firmware/23.6.0-xu1`. Use o caminho indicado na tela.
+
+Na próxima abertura, se a versão do sistema tiver avançado para o destino registrado, o app remove somente os arquivos daquela extração que continuam idênticos. Arquivos extras, outras versões e downloads antigos permanecem no cartão.
 
 Antes de baixar e preparar um firmware, o app consulta o limite de compatibilidade informado pelo Atmosphère em execução. Se o firmware selecionado exceder esse limite, o download é bloqueado e o app orienta atualizar o pacote IndicaX/Atmosphère. O Daybreak ainda apresenta os próprios avisos antes da instalação.
 

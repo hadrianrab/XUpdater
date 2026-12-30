@@ -370,7 +370,8 @@ static void frame(Surface s, const UiView *v)
             hint(s, &x, "B", "Voltar", true);
             break;
         case UI_RECOVERY:
-            hint(s, &x, "A", "Restaurar arquivos", true);
+            if (v->update && v->update->can_restore)
+                hint(s, &x, "A", "Restaurar arquivos", true);
             break;
         case UI_BUSY:
             return;
@@ -641,9 +642,7 @@ static void details(Surface s, const UiView *v)
         info(s, 359, "Versão carregada ao reabrir", v->catalog->assets[0].release);
         info(s, 416, "Atalho", "A abre a versão recém-instalada");
     } else if (v->screen == UI_FIRMWARE_CONFIRM) {
-        char folder[80];
-        snprintf(folder, sizeof(folder), "/firmware/%s", v->catalog->assets[v->selected].release);
-        info(s, 449, "Destino do firmware", folder);
+        info(s, 449, "Destino do firmware", v->update->firmware_folder);
         info(s, 506, "Instalação", "A abre o Daybreak");
     } else if (v->screen == UI_CLEANUP) {
         cleanup_options(s, v);

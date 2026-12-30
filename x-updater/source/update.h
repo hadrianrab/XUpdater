@@ -21,13 +21,14 @@ typedef struct {
 
 typedef struct {
     CleanupGroup cleanup[CLEAN_COUNT];
-    bool cleanup_reviewed, inventory_valid, seed_titles;
+    bool cleanup_reviewed, inventory_valid, seed_titles, can_restore;
     char root[XU_PATH];
     char data[XU_PATH];
     char package[XU_PATH];
     char hash_file[XU_PATH];
-    char expected_hash[65];
+    char expected_hash[65], verified_hash[65];
     char error[160];
+    char firmware_folder[80];
     char installed[32];
     char version[32];
     uint64_t bytes;
@@ -38,12 +39,14 @@ typedef struct {
 } Update;
 
 bool update_open(Update *update, const char *root);
+void update_note_partial(const char *path, bool interrupted);
 void update_cleanup_stale_partials(Update *update);
 bool update_pending(const Update *update);
 bool update_inspect(Update *update, OperationProgress progress);
 bool download_package(Update *update, DownloadProgress progress);
 bool update_install(Update *update, OperationProgress progress);
 bool update_recover(Update *update, OperationProgress progress);
+bool update_finish_preboot(Update *update, OperationProgress progress);
 bool update_cancel_preboot(Update *update);
 bool update_cancel_firmware_pending(Update *update);
 bool update_sha256_matches(const char *path, const char *expected, uint64_t limit,
@@ -54,7 +57,8 @@ bool update_copy_file(const char *source, const char *destination,
 bool update_move_file(const char *source, const char *destination,
                       OperationProgress progress, const char *item);
 bool update_prepare_firmware(Update *update, const char *archive, const char *version,
-                             char result[XU_PATH], OperationProgress progress);
-bool update_firmware_cached(Update *update, const char *version, char result[XU_PATH]);
+                             const char *archive_sha, char result[XU_PATH], OperationProgress progress);
+bool update_firmware_cached(Update *update, const char *version, const char *archive_sha,
+                            char result[XU_PATH], OperationProgress progress);
 bool update_mark_firmware_pending(Update *update, const char *target);
-void update_cleanup_completed_firmware(Update *update);
+void update_cleanup_completed_firmware(Update *update, OperationProgress progress);

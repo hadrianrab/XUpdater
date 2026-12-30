@@ -161,18 +161,28 @@ static void menu(void)
 static void home(void)
 {
     if (!update_open(&update, "sdmc:")) {
-        message("Não foi possível abrir o microSD", update.error, UI_HOME);
-    } else if (!catalog_finish_app_restart(&update)) {
-        message("Nova versão ativa pelo arquivo de recuperação", update.error, UI_STATUS);
-    } else if (update_pending(&update)) {
-        show(UI_RECOVERY, "Atualização interrompida",
-             "Restaure os arquivos anteriores antes de instalar outro pacote.");
-    } else {
-        update_cleanup_stale_partials(&update);
-        update_cleanup_completed_firmware(&update);
-        refresh_system_status();
-        show(UI_STATUS, NULL, NULL);
+        show(UI_RECOVERY, "Não foi possível abrir o microSD", update.error);
+        return;
     }
+    if (update_pending(&update)) {
+        show(UI_BUSY, "Conferindo a atualização do IndicaX", "Verificando os arquivos de inicialização.");
+        appletLockExit();
+        bool confirmed = update_finish_preboot(&update, operation_progress);
+        appletUnlockExit();
+        if (!confirmed) {
+            show(UI_RECOVERY, "Atualização pendente", update.error);
+            return;
+        }
+    }
+    if (!catalog_finish_app_restart(&update)) {
+        message("Nova versão ativa pelo arquivo de recuperação", update.error, UI_STATUS);
+        return;
+    }
+    update_cleanup_stale_partials(&update);
+    show(UI_BUSY, "Conferindo o firmware", NULL);
+    update_cleanup_completed_firmware(&update, operation_progress);
+    refresh_system_status();
+    show(UI_STATUS, NULL, NULL);
 }
 
 static void files(void)
@@ -267,6 +277,8 @@ static void go_back(void)
         show(UI_CATALOG_ENTRY, NULL, NULL);
     } else if (view.screen == UI_MESSAGE && back_to == UI_FIRMWARE_CONFIRM) {
         show(UI_FIRMWARE_CONFIRM, "Confirmar instalação do firmware", firmware_ready_detail);
+    } else if (view.screen == UI_MESSAGE && back_to == UI_RECOVERY) {
+        home();
     } else if (view.screen == UI_MESSAGE && back_to == UI_STATUS) {
         refresh_system_status();
         show(UI_STATUS, NULL, NULL);
@@ -368,17 +380,19 @@ static void handle_input(u64 keys)
                     if (!ok) {
                         char cause[sizeof(update.error)];
                         snprintf(cause, sizeof(cause), "%s", update.error[0] ? update.error : "O payload auxiliar não iniciou.");
-                        if (update_cancel_preboot(&update))
-                            snprintf(update.error, sizeof(update.error), "%.80s .aio removidos; reinicie manualmente se necessario.", cause);
-                        else
-                            snprintf(update.error, sizeof(update.error), "%.80s .aio pendentes; preserve o microSD.", cause);
+                        show(UI_BUSY, "Restaurando os arquivos anteriores", NULL);
+                        if (update_recover(&update, operation_progress))
+                            snprintf(update.error, sizeof(update.error), "%.94s Alterações revertidas. O ZIP foi mantido.", cause);
                     }
                 }
                 appletUnlockExit();
-                message(ok ? "Atualização concluída" : "Atualização interrompida",
-                        ok ? "O console está reiniciando pelo atualizador pré-boot." :
-                             (update.error[0] ? update.error : "Não foi possível iniciar o payload auxiliar. Os arquivos .aio continuam pendentes."),
-                        UI_HOME);
+                if (ok) {
+                    show(UI_BUSY, "Reiniciando o console", "Reabra o X Updater após o reinício para confirmar o pacote.");
+                } else if (update_pending(&update)) {
+                    show(UI_RECOVERY, "Atualização pendente", update.error);
+                } else {
+                    message("Atualização interrompida", update.error, UI_RECOVERY);
+                }
             }
             break;
         case UI_APP_UPDATE:
@@ -407,10 +421,22 @@ static void handle_input(u64 keys)
         case UI_FIRMWARE_CONFIRM:
             if (keys & HidNpadButton_A) {
                 const char *path = "/switch/daybreak.nro";
+                const Asset *firmware = &catalog.assets[view.selected];
+                char confirmed[sizeof(update.firmware_folder)], checked[XU_PATH];
+                snprintf(confirmed, sizeof(confirmed), "%s", update.firmware_folder);
+                show(UI_BUSY, "Conferindo o firmware", "Verificando os arquivos antes de abrir o Daybreak.");
+                update.error[0] = 0;
+                if (!update_firmware_cached(&update, firmware->release, firmware->sha256,
+                                            checked, operation_progress) ||
+                    !confirmed[0] || strcmp(confirmed, update.firmware_folder)) {
+                    message("Confira o firmware novamente", update.error[0] ? update.error :
+                            "A pasta mudou ou está incompleta. Selecione o firmware novamente para preparar uma cópia verificada.",
+                            UI_FILES);
+                    break;
+                }
                 char daybreak_args[128];
                 int args_length = snprintf(daybreak_args, sizeof(daybreak_args),
-                                           "\"/switch/daybreak.nro\" \"/firmware/%s\"",
-                                           catalog.assets[view.selected].release);
+                                           "\"/switch/daybreak.nro\" \"%s\"", confirmed);
                 if (args_length < 0 || args_length >= (int)sizeof(daybreak_args)) {
                     message("Caminho do firmware inválido", "Não foi possível montar o caminho da pasta para o Daybreak.", UI_FIRMWARE_CONFIRM);
                     break;
@@ -442,14 +468,15 @@ static void handle_input(u64 keys)
             }
             break;
         case UI_RECOVERY:
-            if (keys & HidNpadButton_A) {
+            if (update.can_restore && (keys & HidNpadButton_A)) {
                 show(UI_BUSY, "Restaurando os arquivos anteriores", NULL);
                 appletLockExit();
                 bool ok = update_recover(&update, operation_progress);
                 appletUnlockExit();
-                message(ok ? "Restauração concluída" : "Falha na restauração",
-                        ok ? "Reinicie o console para carregar os arquivos restaurados." : update.error,
-                        UI_HOME);
+                if (ok)
+                    message("Restauração concluída", "Reinicie o console para carregar os arquivos restaurados.", UI_RECOVERY);
+                else
+                    show(UI_RECOVERY, "Falha na restauração", update.error);
             }
             break;
         case UI_MESSAGE:

@@ -849,7 +849,7 @@ bool catalog_download(Update *u, Channel channel, const Asset *asset, char resul
             return false;
         if (prepare_progress)
             prepare_progress("Conferindo compatibilidade Atmosphère", compatibility, 1, 1);
-        if (update_firmware_cached(u, asset->release, result)) {
+        if (update_firmware_cached(u, asset->release, asset->sha256, result, prepare_progress)) {
             if (prepare_progress)
                 prepare_progress("Firmware já preparado", result, 1, 1);
             return true;
@@ -942,9 +942,12 @@ bool catalog_download(Update *u, Channel channel, const Asset *asset, char resul
             return false;
         }
     }
+    update_note_partial(temporary, false);
     if (!https_download(asset->url, temporary, asset->size, NULL, u->error,
-                        sizeof(u->error), download_progress))
+                        sizeof(u->error), download_progress)) {
+        update_note_partial(temporary, true);
         return false;
+    }
     if (channel == CAT_INDICAX) {
         strcpy(u->package, temporary);
         strcpy(u->expected_hash, asset->sha256);
@@ -981,7 +984,8 @@ bool catalog_download(Update *u, Channel channel, const Asset *asset, char resul
         return ok;
     }
     if (channel == CAT_FIRMWARE) {
-        bool ok = update_prepare_firmware(u, temporary, asset->release, result, prepare_progress);
+        bool ok = update_prepare_firmware(u, temporary, asset->release, asset->sha256,
+                                          result, prepare_progress);
         remove(temporary);
         return ok;
     }
